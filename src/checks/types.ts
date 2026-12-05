@@ -1,11 +1,14 @@
 export type CheckStatus = "ok" | "warning" | "critical" | "unavailable" | "unknown";
 
+/** Lists are real arrays (not comma-separated text), so code that compares runs can rely on them. */
+export type DetailValue = string | number | boolean | null | string[];
+
 export interface CheckResult {
   checkId: string;
   checkName: string;
   status: CheckStatus;
   summary: string;
-  details: Record<string, string | number | boolean | null>;
+  details: Record<string, DetailValue>;
   checkedAt: string;
   /** Present only for "unknown" — an unexpected failure, not a structural non-check. */
   error?: string;

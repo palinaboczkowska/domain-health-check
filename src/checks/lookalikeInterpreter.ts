@@ -1,3 +1,4 @@
+import type { LookalikeDetails } from "./details.js";
 import type { CheckResult } from "./types.js";
 
 /** Characters that look alike in many fonts, the classic phishing swaps. */
@@ -235,31 +236,25 @@ export function interpretLookalikes(
 ): Omit<CheckResult, "checkId" | "checkName" | "checkedAt"> {
   const withMail = raw.registered.filter((d) => d.receivesMail);
   const withFreshCert = raw.registered.filter((d) => d.freshCertificate === true);
-  const details = {
+  const details: LookalikeDetails = {
     variantsChecked: raw.checked,
     registeredCount: raw.registered.length,
-    registered: raw.registered.map((d) => d.domain).join(", ") || null,
-    canReceiveMail: withMail.map((d) => d.domain).join(", ") || null,
-    freshCertificates: withFreshCert.map((d) => d.domain).join(", ") || null,
-    // Look-alikes whose certificate logs were actually read this run (fresh or not).
-    // Only these can later be said to have "got a new certificate".
-    certificatesChecked:
-      raw.registered
-        .filter((d) => d.freshCertificate === true || d.freshCertificate === false)
-        .map((d) => d.domain)
-        .join(", ") || null,
-    couldNotCheck: raw.uncertain?.join(", ") || null,
-    // One line per look-alike, most suspicious first, for people to read.
-    explained:
-      raw.registered
-        .map((d) => describeLookalike(d, raw.origin))
-        .sort(
-          (x, y) =>
-            Number(x.likelySameOwner) - Number(y.likelySameOwner) ||
-            x.domain.localeCompare(y.domain),
-        )
-        .map((v) => v.description)
-        .join("\n") || null,
+    registered: raw.registered.map((d) => d.domain),
+    canReceiveMail: withMail.map((d) => d.domain),
+    freshCertificates: withFreshCert.map((d) => d.domain),
+    certificatesChecked: raw.registered
+      .filter((d) => d.freshCertificate === true || d.freshCertificate === false)
+      .map((d) => d.domain),
+    couldNotCheck: raw.uncertain ?? [],
+    // Most suspicious first.
+    explained: raw.registered
+      .map((d) => describeLookalike(d, raw.origin))
+      .sort(
+        (x, y) =>
+          Number(x.likelySameOwner) - Number(y.likelySameOwner) ||
+          x.domain.localeCompare(y.domain),
+      )
+      .map((v) => v.description),
   };
   const uncertainNote =
     raw.uncertain && raw.uncertain.length > 0

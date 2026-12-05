@@ -1,4 +1,15 @@
-import type { CheckResult, CheckStatus, DomainHealthReport } from "../checks/types.js";
+import type {
+  CertificateLogDetails,
+  EmailSpoofingDetails,
+  LookalikeDetails,
+  SecurityHeadersDetails,
+} from "../checks/details.js";
+import type {
+  CheckResult,
+  CheckStatus,
+  DetailValue,
+  DomainHealthReport,
+} from "../checks/types.js";
 
 export type ChangeLevel = "alert" | "info";
 
@@ -22,19 +33,36 @@ const DMARC_STRENGTH: Record<string, number> = {
   reject: 3,
 };
 
-/** "a, b (+3 more)" -> ["a", "b"]. Details store lists as comma-separated text. */
-export function splitList(value: unknown): string[] {
+/**
+ * Reads a list from stored details. New runs store real arrays. Runs saved
+ * before lists were typed stored "a, b (+3 more)" text, and history must keep
+ * working for them, so text is still understood here and nowhere else.
+ */
+export function listOf(value: DetailValue | undefined): string[] {
+  if (Array.isArray(value)) return value;
   if (typeof value !== "string" || value.trim() === "") return [];
   return value
     .replace(/\s*\(\+\d+ more\)$/, "")
-    .split(",")
+    .split(/\n|,/)
     .map((item) => item.trim())
     .filter(Boolean);
 }
 
-function added(before: unknown, after: unknown): string[] {
-  const old = new Set(splitList(before));
-  return splitList(after).filter((item) => !old.has(item));
+/** Kept for older callers and tests: text lists only. */
+export const splitList = (value: unknown): string[] =>
+  typeof value === "string" ? listOf(value) : [];
+
+/** Typed view of a check's details (fields may be missing in old stored runs). */
+function detailsOf<T>(check: CheckResult): { [K in keyof T]?: T[K] | string | null } {
+  return check.details as { [K in keyof T]?: T[K] | string | null };
+}
+
+function added(
+  before: DetailValue | undefined,
+  after: DetailValue | undefined,
+): string[] {
+  const old = new Set(listOf(before));
+  return listOf(after).filter((item) => !old.has(item));
 }
 
 /**
@@ -49,56 +77,55 @@ function hasData(check: CheckResult | undefined): check is CheckResult {
 type Rule = (before: CheckResult, after: CheckResult) => Change[];
 
 const SPECIFIC_RULES: Record<string, Rule> = {
-  lookalikes: (before, after) => {
+  lookalikes: (beforeCheck, afterCheck) => {
+    const before = detailsOf<LookalikeDetails>(beforeCheck);
+    const after = detailsOf<LookalikeDetails>(afterCheck);
     // Names we could not check last time are not "new" now, only confirmed.
-    const unknownBefore = new Set(splitList(before.details.couldNotCheck));
+    const unknownBefore = new Set(listOf(before.couldNotCheck));
+    const registeredBefore = listOf(before.registered);
+    const checkedBefore = listOf(before.certificatesChecked);
     const level = (domain: string): ChangeLevel =>
       unknownBefore.has(domain) ? "info" : "alert";
     const note = (domain: string): string =>
       unknownBefore.has(domain) ? " (could not be checked in the previous run)" : "";
     return [
-      ...added(before.details.registered, after.details.registered).map((domain) => ({
+      ...added(before.registered, after.registered).map((domain) => ({
         checkId: "lookalikes",
         level: level(domain),
         message: unknownBefore.has(domain)
           ? `Look-alike domain confirmed registered: ${domain}${note(domain)}`
           : `New look-alike domain registered: ${domain}`,
       })),
-      ...added(before.details.canReceiveMail, after.details.canReceiveMail).map(
-        (domain) => ({
+      ...added(before.canReceiveMail, after.canReceiveMail).map((domain) => ({
+        checkId: "lookalikes",
+        level: level(domain),
+        message: `Look-alike domain can now receive email: ${domain}${note(domain)}`,
+      })),
+      ...added(before.freshCertificates, after.freshCertificates).map((domain) => {
+        // Only news if last run read this look-alike's certificates and found
+        // nothing fresh, or the look-alike did not exist then. Otherwise we
+        // simply did not know before (found live: iana.io).
+        const newlyRegistered =
+          !registeredBefore.includes(domain) && !unknownBefore.has(domain);
+        const knownBefore = checkedBefore.includes(domain) || newlyRegistered;
+        return {
           checkId: "lookalikes",
-          level: level(domain),
-          message: `Look-alike domain can now receive email: ${domain}${note(domain)}`,
-        }),
-      ),
-      ...added(before.details.freshCertificates, after.details.freshCertificates).map(
-        (domain) => {
-          // Only news if last run read this look-alike's certificates and found
-          // nothing fresh. Otherwise we simply did not know before (a live test
-          // alerted on iana.io this way when the logs had not answered).
-          const checkedBefore = splitList(before.details.certificatesChecked).includes(
-            domain,
-          );
-          // A look-alike that did not exist last run has a genuinely new certificate too.
-          const newlyRegistered =
-            !splitList(before.details.registered).includes(domain) &&
-            !unknownBefore.has(domain);
-          const knownBefore = checkedBefore || newlyRegistered;
-          return {
-            checkId: "lookalikes",
-            level: knownBefore ? ("alert" as const) : ("info" as const),
-            message: knownBefore
-              ? `Look-alike domain got a new certificate (site may be going live): ${domain}`
-              : `Look-alike domain has a recent certificate (not known in the previous run): ${domain}`,
-          };
-        },
-      ),
+          level: knownBefore ? ("alert" as const) : ("info" as const),
+          message: knownBefore
+            ? `Look-alike domain got a new certificate (site may be going live): ${domain}`
+            : `Look-alike domain has a recent certificate (not known in the previous run): ${domain}`,
+        };
+      }),
     ];
   },
 
-  emailSpoofing: (before, after) => {
-    const from = String(before.details.dmarcPolicy ?? "missing");
-    const to = String(after.details.dmarcPolicy ?? "missing");
+  emailSpoofing: (beforeCheck, afterCheck) => {
+    const from = String(
+      detailsOf<EmailSpoofingDetails>(beforeCheck).dmarcPolicy ?? "missing",
+    );
+    const to = String(
+      detailsOf<EmailSpoofingDetails>(afterCheck).dmarcPolicy ?? "missing",
+    );
     const diff = (DMARC_STRENGTH[to] ?? 0) - (DMARC_STRENGTH[from] ?? 0);
     if (diff < 0) {
       return [
@@ -121,42 +148,51 @@ const SPECIFIC_RULES: Record<string, Rule> = {
     return [];
   },
 
-  securityHeaders: (before, after) => [
-    ...added(before.details.missing, after.details.missing).map((header) => ({
-      checkId: "securityHeaders",
-      level: "alert" as const,
-      message: `Security header no longer sent: ${header}`,
-    })),
-    ...added(before.details.versionLeaks, after.details.versionLeaks).map((leak) => ({
-      checkId: "securityHeaders",
-      level: "alert" as const,
-      message: `Server now exposes a software version: ${leak}`,
-    })),
-  ],
+  securityHeaders: (beforeCheck, afterCheck) => {
+    const before = detailsOf<SecurityHeadersDetails>(beforeCheck);
+    const after = detailsOf<SecurityHeadersDetails>(afterCheck);
+    return [
+      ...added(before.missing, after.missing).map((header) => ({
+        checkId: "securityHeaders",
+        level: "alert" as const,
+        message: `Security header no longer sent: ${header}`,
+      })),
+      ...added(before.versionLeaks, after.versionLeaks).map((leak) => ({
+        checkId: "securityHeaders",
+        level: "alert" as const,
+        message: `Server now exposes a software version: ${leak}`,
+      })),
+    ];
+  },
 
-  certTransparency: (before, after) => {
+  certTransparency: (beforeCheck, afterCheck) => {
+    const before = detailsOf<CertificateLogDetails & { allSubdomains: string }>(
+      beforeCheck,
+    );
+    const after = detailsOf<CertificateLogDetails & { allSubdomains: string }>(
+      afterCheck,
+    );
     // Cert Spotter and crt.sh cover different amounts of the logs (a live
     // test went from 147 to 421 subdomains just by switching source), so
     // results are only compared when the same source answered both times.
-    if (before.details.source !== after.details.source) {
+    if (before.source !== after.source) {
       return [
         {
           checkId: "certTransparency",
           level: "info",
-          message: `Certificate logs answered from a different source (${String(before.details.source)} -> ${String(after.details.source)}), not compared this time`,
+          message: `Certificate logs answered from a different source (${String(before.source)} -> ${String(after.source)}), not compared this time`,
         },
       ];
     }
-    const changes: Change[] = added(before.details.issuers, after.details.issuers).map(
-      (issuer) => ({
-        checkId: "certTransparency",
-        level: "alert" as const,
-        message: `Certificate issued by a CA not seen before for this domain: ${issuer}`,
-      }),
-    );
+    const changes: Change[] = added(before.issuers, after.issuers).map((issuer) => ({
+      checkId: "certTransparency",
+      level: "alert" as const,
+      message: `Certificate issued by a CA not seen before for this domain: ${issuer}`,
+    }));
     const newNames = added(
-      before.details.allSubdomains ?? before.details.subdomains,
-      after.details.allSubdomains ?? after.details.subdomains,
+      // Old text runs kept the full list in allSubdomains (subdomains was shortened).
+      before.allSubdomains ?? before.subdomains,
+      after.allSubdomains ?? after.subdomains,
     );
     if (newNames.length > MAX_LISTED_NAMES) {
       changes.push({

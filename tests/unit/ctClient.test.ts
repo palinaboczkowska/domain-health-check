@@ -190,8 +190,8 @@ describe("certificate log checker", () => {
       throttle: new Throttle(0),
     }).run("example.com");
     expect(result.status).toBe("ok");
-    expect(result.details.subdomains).toBe("api.example.com");
-    expect(result.details.issuers).toBe("Let's Encrypt");
+    expect(result.details.subdomains).toEqual(["api.example.com"]);
+    expect(result.details.issuers).toEqual(["Let's Encrypt"]);
     expect(result.details.source).toBe("certspotter");
   });
 });

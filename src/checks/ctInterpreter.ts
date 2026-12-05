@@ -1,8 +1,8 @@
 import type { CtEntry } from "../ct/ctClient.js";
+import type { CertificateLogDetails } from "./details.js";
 import type { CheckResult } from "./types.js";
 
 export const RECENT_DAYS = 30;
-const MAX_LISTED = 25;
 
 export interface CtSummary {
   certificates: number;
@@ -66,8 +66,6 @@ export function summarizeCertificates(
 export function interpretCertificateTransparency(
   summary: CtSummary,
 ): Omit<CheckResult, "checkId" | "checkName" | "checkedAt"> {
-  const listed = summary.subdomains.slice(0, MAX_LISTED);
-  const more = summary.subdomains.length - listed.length;
   return {
     status: "ok",
     summary:
@@ -78,11 +76,9 @@ export function interpretCertificateTransparency(
       certificates: summary.certificates,
       source: summary.source ?? null,
       subdomainCount: summary.subdomains.length,
-      // The full list, for comparing runs; `subdomains` is shortened for display.
-      allSubdomains: summary.subdomains.join(", ") || null,
-      subdomains: listed.join(", ") + (more > 0 ? ` (+${more} more)` : "") || null,
-      issuers: summary.issuers.join(", ") || null,
+      subdomains: summary.subdomains,
+      issuers: summary.issuers,
       recentCertificates: summary.recentCertificates,
-    },
+    } satisfies CertificateLogDetails,
   };
 }

@@ -65,28 +65,29 @@ function renderCheckCard(check) {
   }
 
   // Security findings: show what is behind the summary, one line each.
+  // Lists arrive as arrays; long ones are shortened for display only.
+  const list = (value, max = 25) => {
+    if (!Array.isArray(value)) return value;
+    if (value.length === 0) return null;
+    const shown = value.slice(0, max).join(", ");
+    return value.length > max ? `${shown} (+${value.length - max} more)` : shown;
+  };
+  const d = check.details;
   const findings = {
     securityHeaders: [
-      ["Missing", check.details.missing],
-      ["Risk", check.details.risks],
-      ["Exposed versions", check.details.versionLeaks],
+      ["Missing", list(d.missing)],
+      ["Risk", Array.isArray(d.risks) ? d.risks.join("; ") || null : d.risks],
+      ["Exposed versions", list(d.versionLeaks)],
     ],
     certTransparency: [
-      ["Subdomains", check.details.subdomains],
-      ["Issued by", check.details.issuers],
+      ["Subdomains", list(d.subdomains)],
+      ["Issued by", list(d.issuers)],
     ],
     emailSpoofing: [
-      ["DMARC", check.details.dmarcRecord],
-      ["SPF", check.details.spfRecord],
+      ["DMARC", d.dmarcRecord],
+      ["SPF", d.spfRecord],
     ],
-    lookalikes: check.details.explained
-      ? String(check.details.explained)
-          .split("\n")
-          .map((line) => ["", line])
-      : [
-          ["Can receive email", check.details.canReceiveMail],
-          ["Registered", check.details.registered],
-        ],
+    lookalikes: Array.isArray(d.explained) ? d.explained.map((line) => ["", line]) : [],
   }[check.checkId];
   for (const [label, value] of findings ?? []) {
     if (!value) continue;

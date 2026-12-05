@@ -1,3 +1,4 @@
+import type { EmailSpoofingDetails } from "./details.js";
 import type { CheckResult } from "./types.js";
 
 export interface RawEmailAuthInfo {
@@ -59,7 +60,7 @@ export function interpretEmailSpoofing(
 ): Omit<CheckResult, "checkId" | "checkName" | "checkedAt"> {
   const spf = readSpf(raw.apexTxt);
   const dmarc = readDmarc(raw.dmarcTxt);
-  const details = {
+  const details: EmailSpoofingDetails = {
     spf: spf.verdict,
     spfRecord: spf.record,
     dmarcPolicy: dmarc.verdict,

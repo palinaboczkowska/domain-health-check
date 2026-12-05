@@ -332,3 +332,75 @@ describe("compareReports: certificate status of a look-alike was unknown before 
     expect(changes[0]!.level).toBe("alert");
   });
 });
+
+describe("compareReports with typed lists (and runs stored as text before the change)", () => {
+  it("compares real arrays", () => {
+    const changes = compareReports(
+      report(
+        check("lookalikes", "warning", { registered: ["a.com"], couldNotCheck: [] }),
+      ),
+      report(
+        check("lookalikes", "warning", {
+          registered: ["a.com", "b.com"],
+          couldNotCheck: [],
+        }),
+      ),
+    );
+    expect(changes.map((c) => c.message)).toEqual([
+      "New look-alike domain registered: b.com",
+    ]);
+  });
+
+  it("compares an old text run with a new array run without false alarms", () => {
+    // History in existing databases is text; the next run is arrays.
+    const changes = compareReports(
+      report(
+        check("lookalikes", "warning", {
+          registered: "a.com, b.com",
+          canReceiveMail: "b.com",
+        }),
+      ),
+      report(
+        check("lookalikes", "warning", {
+          registered: ["a.com", "b.com"],
+          canReceiveMail: ["b.com"],
+        }),
+      ),
+    );
+    expect(changes).toEqual([]);
+  });
+
+  it("uses the old full subdomain list from text runs, not the shortened one", () => {
+    const changes = compareReports(
+      report(
+        check("certTransparency", "ok", {
+          source: "crt.sh",
+          subdomains: "a.x.com (+1 more)",
+          allSubdomains: "a.x.com, z.x.com",
+        }),
+      ),
+      report(
+        check("certTransparency", "ok", {
+          source: "crt.sh",
+          subdomains: ["a.x.com", "z.x.com"],
+        }),
+      ),
+    );
+    expect(changes).toEqual([]);
+  });
+
+  it("reads security header lists from arrays", () => {
+    const changes = compareReports(
+      report(check("securityHeaders", "ok", { missing: [], versionLeaks: [] })),
+      report(
+        check("securityHeaders", "warning", {
+          missing: ["Referrer-Policy"],
+          versionLeaks: [],
+        }),
+      ),
+    );
+    expect(changes.map((c) => c.message)).toEqual([
+      "Security header no longer sent: Referrer-Policy",
+    ]);
+  });
+});

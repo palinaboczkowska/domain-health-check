@@ -39,23 +39,23 @@ describe("look-alike checker against a fake DNS", () => {
   it("finds registered variants and nothing else", async () => {
     const { resolver } = fakeResolver(["iana.com", "ian.org"]);
     const result = await createLookalikeChecker({ ...offline, resolver }).run("iana.org");
-    expect(result.details.registered).toBe("iana.com, ian.org");
-    expect(result.details.couldNotCheck).toBeNull();
+    expect(result.details.registered).toEqual(["iana.com", "ian.org"]);
+    expect(result.details.couldNotCheck).toEqual([]);
   });
 
   it("retries a timeout once and then gets the real answer", async () => {
     const { resolver, asked } = fakeResolver(["iaa.org"], { "iaa.org": 1 });
     const result = await createLookalikeChecker({ ...offline, resolver }).run("iana.org");
     expect(asked["iaa.org"]).toBe(2);
-    expect(result.details.registered).toBe("iaa.org");
+    expect(result.details.registered).toEqual(["iaa.org"]);
   });
 
   it("marks a name that keeps timing out as 'could not check', never as free", async () => {
     // The bug: this used to be silently counted as "not registered".
     const { resolver } = fakeResolver(["iaa.org"], { "iaa.org": 99 });
     const result = await createLookalikeChecker({ ...offline, resolver }).run("iana.org");
-    expect(result.details.registered).toBeNull();
-    expect(result.details.couldNotCheck).toBe("iaa.org");
+    expect(result.details.registered).toEqual([]);
+    expect(result.details.couldNotCheck).toEqual(["iaa.org"]);
     expect(result.summary).toContain("1 could not be checked");
   });
 

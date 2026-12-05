@@ -87,10 +87,10 @@ describe("interpretCertificateTransparency", () => {
       recentCertificates: 1,
     });
     expect(result.status).toBe("ok");
-    expect(result.details.subdomains).toBe("api.example.com, staging.example.com");
+    expect(result.details.subdomains).toEqual(["api.example.com", "staging.example.com"]);
   });
 
-  it("caps a long subdomain list and says how many more there are", () => {
+  it("keeps the full subdomain list, however long (the page shortens it)", () => {
     const many = Array.from({ length: 30 }, (_, i) => `s${i}.example.com`);
     const result = interpretCertificateTransparency({
       certificates: 30,
@@ -98,7 +98,7 @@ describe("interpretCertificateTransparency", () => {
       issuers: [],
       recentCertificates: 0,
     });
-    expect(result.details.subdomains).toMatch(/\(\+5 more\)$/);
+    expect(result.details.subdomains).toEqual(many);
     expect(result.details.subdomainCount).toBe(30);
   });
 });

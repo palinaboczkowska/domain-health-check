@@ -39,7 +39,7 @@ describe("interpretSecurityHeaders", () => {
       ...ALL_SET,
       "x-content-type-options": "yes",
     });
-    expect(result.details.missing).toBe("X-Content-Type-Options");
+    expect(result.details.missing).toEqual(["X-Content-Type-Options"]);
   });
 
   it("warns, never critical, even when versions leak and several headers are missing", () => {

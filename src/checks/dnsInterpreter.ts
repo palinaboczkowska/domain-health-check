@@ -35,8 +35,8 @@ export function interpretDns(
       : "Domain has nameservers but no A/AAAA record at the apex (it may only be configured on a subdomain like www)",
     details: {
       nsFound: true,
-      aRecords: raw.a?.join(", ") ?? null,
-      aaaaRecords: raw.aaaa?.join(", ") ?? null,
+      aRecords: raw.a ?? [],
+      aaaaRecords: raw.aaaa ?? [],
       mxCount: raw.mx?.length ?? 0,
     },
   };

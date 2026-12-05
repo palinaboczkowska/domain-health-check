@@ -1,3 +1,4 @@
+import type { SecurityHeadersDetails } from "./details.js";
 import type { CheckResult } from "./types.js";
 
 /** Lower-cased header name -> value, exactly as the home page sent them. */
@@ -73,11 +74,11 @@ export function interpretSecurityHeaders(
   const versionLeaks = findVersionLeaks(headers);
   const present = RULES.length - missing.length;
 
-  const details = {
+  const details: SecurityHeadersDetails = {
     headersPresent: `${present} of ${RULES.length}`,
-    missing: missing.map((rule) => rule.label).join(", ") || null,
-    risks: missing.map((rule) => rule.risk).join("; ") || null,
-    versionLeaks: versionLeaks.join(", ") || null,
+    missing: missing.map((rule) => rule.label),
+    risks: missing.map((rule) => rule.risk),
+    versionLeaks,
   };
 
   if (missing.length === 0 && versionLeaks.length === 0) {

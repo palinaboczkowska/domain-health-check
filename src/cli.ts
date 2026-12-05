@@ -37,8 +37,9 @@ async function main(): Promise<void> {
     const color = colorFor(check.status);
     console.log(`${color(check.status.toUpperCase().padEnd(12))} ${check.checkName}`);
     console.log(pc.dim(`             ${check.summary}`));
-    if (check.checkId === "lookalikes" && typeof check.details.explained === "string") {
-      for (const line of check.details.explained.split("\n")) {
+    const explained = check.details.explained;
+    if (check.checkId === "lookalikes" && Array.isArray(explained)) {
+      for (const line of explained) {
         console.log(pc.dim(`               - ${line}`));
       }
     }

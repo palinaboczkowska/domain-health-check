@@ -143,14 +143,14 @@ describe("interpretLookalikes explained list", () => {
         },
       ],
     });
-    const lines = String(result.details.explained).split("\n");
+    const lines = result.details.explained as string[];
     expect(lines[0]).toMatch(/^defenty\.com: .*Owner unknown/);
     expect(lines[1]).toMatch(/^aaa\.com: .*very likely yours/);
   });
 
-  it("is null when nothing is registered", () => {
+  it("is empty when nothing is registered", () => {
     expect(
       interpretLookalikes({ checked: 40, registered: [] }).details.explained,
-    ).toBeNull();
+    ).toEqual([]);
   });
 });

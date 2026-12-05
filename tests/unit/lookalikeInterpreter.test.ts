@@ -58,7 +58,7 @@ describe("interpretLookalikes", () => {
       registered: [{ domain: "examp1e.com", hasWebsite: false, receivesMail: true }],
     });
     expect(result.status).toBe("warning");
-    expect(result.details.canReceiveMail).toBe("examp1e.com");
+    expect(result.details.canReceiveMail).toEqual(["examp1e.com"]);
   });
 });
 
@@ -77,7 +77,7 @@ describe("interpretLookalikes with certificate-log data", () => {
     });
     expect(result.status).toBe("warning");
     expect(result.summary).toContain("new certificate in the last 30 days");
-    expect(result.details.freshCertificates).toBe("examp1e.com");
+    expect(result.details.freshCertificates).toEqual(["examp1e.com"]);
   });
 
   it("does not treat an unknown certificate status (crt.sh down) as a finding", () => {
@@ -93,6 +93,6 @@ describe("interpretLookalikes with certificate-log data", () => {
       ],
     });
     expect(result.status).toBe("ok");
-    expect(result.details.freshCertificates).toBeNull();
+    expect(result.details.freshCertificates).toEqual([]);
   });
 });
