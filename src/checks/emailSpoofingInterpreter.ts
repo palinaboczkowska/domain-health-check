@@ -78,8 +78,6 @@ export function interpretEmailSpoofing(
     };
   }
 
-  // A domain that neither sends nor receives mail still needs a "nothing may
-  // send" policy, but missing records there are a smaller risk.
   if (
     dmarc.verdict === "missing" ||
     dmarc.verdict === "invalid" ||
@@ -92,7 +90,10 @@ export function interpretEmailSpoofing(
     if (spf.verdict === "open") reasons.push("SPF allows any server (+all)");
     if (spf.verdict === "multiple") reasons.push("more than one SPF record (invalid)");
     return {
-      status: raw.hasMx ? "critical" : "warning",
+      // Critical only when spoofing is wide open on purpose (+all). A missing
+      // record is a hardening gap that most small domains have: a warning that
+      // still says plainly what is missing.
+      status: spf.verdict === "open" ? "critical" : "warning",
       summary: `Anyone can send email in this domain's name: ${reasons.join(", ")}`,
       details,
     };

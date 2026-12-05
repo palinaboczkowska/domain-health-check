@@ -89,9 +89,9 @@ export function interpretSecurityHeaders(
     };
   }
 
-  // Missing CSP alone is extremely common; it is a warning, never critical.
-  // Exposed versions combined with several missing headers is the weakest posture.
-  const status = versionLeaks.length > 0 && missing.length >= 2 ? "critical" : "warning";
+  // Missing headers and exposed versions make an attack easier but are not a
+  // breach in themselves, so this check warns and never reports critical.
+  const status = "warning";
   const parts: string[] = [];
   if (missing.length > 0)
     parts.push(`${missing.length} of ${RULES.length} security headers missing`);

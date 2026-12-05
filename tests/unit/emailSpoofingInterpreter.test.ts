@@ -46,13 +46,13 @@ describe("interpretEmailSpoofing", () => {
     expect(result.status).toBe("ok");
   });
 
-  it("is critical when a domain that receives mail has no DMARC", () => {
+  it("warns, but does not call it critical, when a domain that receives mail has no DMARC", () => {
     const result = interpretEmailSpoofing({
       apexTxt: ["v=spf1 -all"],
       dmarcTxt: [],
       hasMx: true,
     });
-    expect(result.status).toBe("critical");
+    expect(result.status).toBe("warning");
     expect(result.summary).toContain("no DMARC policy");
   });
 
@@ -69,5 +69,16 @@ describe("interpretEmailSpoofing", () => {
     });
     expect(result.status).toBe("warning");
     expect(result.summary).toContain("p=none");
+  });
+});
+
+describe("severity", () => {
+  it("is critical when SPF deliberately allows every server (+all)", () => {
+    const result = interpretEmailSpoofing({
+      apexTxt: ["v=spf1 +all"],
+      dmarcTxt: [],
+      hasMx: true,
+    });
+    expect(result.status).toBe("critical");
   });
 });

@@ -42,12 +42,12 @@ describe("interpretSecurityHeaders", () => {
     expect(result.details.missing).toBe("X-Content-Type-Options");
   });
 
-  it("is critical when versions leak and several headers are missing", () => {
+  it("warns, never critical, even when versions leak and several headers are missing", () => {
     const result = interpretSecurityHeaders({
       server: "Apache/2.4.29 (Ubuntu)",
       "x-powered-by": "PHP/7.2.1",
     });
-    expect(result.status).toBe("critical");
+    expect(result.status).toBe("warning");
     expect(result.summary).toContain("exposes exact software versions");
   });
 });

@@ -1,5 +1,6 @@
 import { Resolver } from "node:dns/promises";
 import { fetchCertificates, type CtClientOptions } from "../ct/ctClient.js";
+import { acceptsMail } from "./emailSpoofingChecker.js";
 import { RECENT_DAYS } from "./ctInterpreter.js";
 import {
   generateLookalikes,
@@ -94,7 +95,7 @@ export function createLookalikeChecker(
         const result: RegisteredLookalike = {
           domain: candidate,
           hasWebsite: a.length > 0,
-          receivesMail: mx.length > 0,
+          receivesMail: acceptsMail(mx),
           freshCertificate: null,
         };
         return result;

@@ -12,6 +12,11 @@ async function txtOrEmpty(name: string): Promise<string[]> {
   }
 }
 
+/** True unless there are no MX records or only a null MX ("MX 0 ."). */
+export function acceptsMail(mx: { exchange: string; priority: number }[]): boolean {
+  return mx.some((record) => record.exchange !== "" && record.exchange !== ".");
+}
+
 export function createEmailSpoofingChecker(): DomainChecker {
   return {
     checkId: "emailSpoofing",
@@ -27,7 +32,8 @@ export function createEmailSpoofingChecker(): DomainChecker {
         checkId: "emailSpoofing",
         checkName: "Email Spoofing (SPF/DMARC)",
         checkedAt: new Date().toISOString(),
-        ...interpretEmailSpoofing({ apexTxt, dmarcTxt, hasMx: mx.length > 0 }),
+        // "MX 0 ." (null MX, RFC 7505) means "this domain accepts no mail".
+        ...interpretEmailSpoofing({ apexTxt, dmarcTxt, hasMx: acceptsMail(mx) }),
       };
     },
   };
