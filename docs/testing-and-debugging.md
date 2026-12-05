@@ -74,3 +74,9 @@ A check used to run while the HTTP request waited, up to 45 seconds for the slow
 Watch runs work the same way: `POST /api/watch/run` starts a run in the background (`202`, or `409` if one is already running) and `GET /api/watch/run` reports progress and the last results. The interval scheduler and the button share one `WatchRunner`, so they can never overlap.
 
 Tests: progress callback order, a broken callback not losing results, partial and finished job states, the running-jobs limit, job expiry with a fake clock, the HTTP status codes (202/400/404/429), and the watch run's 202/409/finished states, all with checks that finish only when the test says so.
+
+### 7. The page flickered while checks were running
+- **Symptom:** with background jobs, the whole result grid blinked about once a second until all cards were done, and cards jumped around.
+- **Cause:** every poll cleared the grid and redrew all cards, in the order checks happened to finish.
+- **Fix:** each job carries `checkOrder`; the page creates one fixed slot per check and fills a slot only the first time its check is done. Nothing already on screen is redrawn.
+- **Verified in the browser:** a MutationObserver during a full svt.se check counted 0 finished cards removed, and a card marked early was still the same element at the end.

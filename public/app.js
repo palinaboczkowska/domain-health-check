@@ -121,26 +121,51 @@ function renderWebsiteCard(check, registrar) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Draws the cards that are done and a placeholder for each check still running. */
-function renderJob(job) {
+/**
+ * One fixed slot per check, in the same order every time (website first).
+ * Polling only fills a slot the first time its check is done; nothing that
+ * is already on screen is redrawn, so the page does not flicker or jump.
+ */
+let slots = null;
+
+function prepareSlots(job) {
   grid.innerHTML = "";
+  slots = new Map();
+  const order = [...job.checkOrder].sort(
+    (a, b) => Number(b === "website") - Number(a === "website"),
+  );
+  for (const checkId of order) {
+    const li = document.createElement("li");
+    li.className =
+      checkId === "website" ? "loading-card check-card--wide" : "loading-card";
+    grid.appendChild(li);
+    slots.set(checkId, { li, filled: false });
+  }
+}
+
+function fillSlots(job) {
+  if (!slots) prepareSlots(job);
   const registrar = job.checks.find((c) => c.checkId === "registration")?.details
     ?.registrar;
-  // Website first, then the rest in the order they finished.
-  const ordered = [...job.checks].sort(
-    (a, b) => Number(b.checkId === "website") - Number(a.checkId === "website"),
-  );
-  for (const check of ordered) {
-    grid.appendChild(
+  for (const check of job.checks) {
+    const slot = slots.get(check.checkId);
+    if (!slot || slot.filled) continue;
+    const card =
       check.checkId === "website"
         ? renderWebsiteCard(check, registrar)
-        : renderCheckCard(check),
-    );
+        : renderCheckCard(check);
+    if (check.checkId === "website" && registrar) card.dataset.registrar = "1";
+    slot.li.replaceWith(card);
+    slots.set(check.checkId, { li: card, filled: true });
   }
-  for (let i = job.checks.length; i < job.total; i += 1) {
-    const li = document.createElement("li");
-    li.className = "loading-card";
-    grid.appendChild(li);
+  // The registrar arrives with its own check; add it to the website card once known.
+  const website = slots.get("website");
+  if (website?.filled && registrar && !website.li.dataset.registrar) {
+    const websiteCheck = job.checks.find((c) => c.checkId === "website");
+    const card = renderWebsiteCard(websiteCheck, registrar);
+    card.dataset.registrar = "1";
+    website.li.replaceWith(card);
+    slots.set("website", { li: card, filled: true });
   }
 }
 
@@ -152,6 +177,7 @@ form.addEventListener("submit", async (event) => {
   setLoading(true);
   setStatus(`Checking ${domain}...`);
   showSkeleton();
+  slots = null;
 
   try {
     // Start the check in the background, then ask for progress: the slowest
@@ -173,7 +199,7 @@ form.addEventListener("submit", async (event) => {
       const poll = await fetch(`/api/jobs/${started.id}`);
       if (!poll.ok) throw new Error("job lost");
       const job = await poll.json();
-      renderJob(job);
+      fillSlots(job);
       if (job.status === "done") {
         setStatus(`Checked ${job.domain}`);
         break;

@@ -66,13 +66,14 @@ describe("job runner", () => {
     const a = gatedChecker("a");
     const b = gatedChecker("b");
     const jobs = createJobRunner(createDomainHealthService([a.checker, b.checker]), {
-      total: 2,
+      checkOrder: ["a", "b"],
     });
     const job = jobs.start("x.com")!;
     expect(job).toMatchObject({
       domain: "x.com",
       status: "running",
       total: 2,
+      checkOrder: ["a", "b"],
       checks: [],
     });
 
@@ -92,7 +93,7 @@ describe("job runner", () => {
   it("refuses new jobs when too many are running", () => {
     const gate = gatedChecker("a");
     const jobs = createJobRunner(createDomainHealthService([gate.checker]), {
-      total: 1,
+      checkOrder: ["a"],
       maxRunning: 2,
     });
     expect(jobs.start("a.com")).not.toBeNull();
@@ -107,7 +108,8 @@ describe("job runner", () => {
         return { domain, checkedAt: "", checks: [] };
       },
     };
-    const jobs = createJobRunner(service, { total: 0, ttlMs: 60_000, now: () => clock });
+    const jobs = createJobRunner(service, { checkOrder: [],
+      ttlMs: 60_000, now: () => clock });
     const job = jobs.start("x.com")!;
     await tick();
     expect(jobs.get(job.id)?.status).toBe("done");
@@ -125,7 +127,8 @@ describe("/api/jobs", () => {
     const app = createApp(
       service,
       undefined,
-      createJobRunner(service, { total: checkers.length, maxRunning }),
+      createJobRunner(service, { checkOrder: checkers.map((c) => c.checkId),
+        maxRunning }),
     );
     return new Promise((resolve) => {
       server = app.listen(0, () => {

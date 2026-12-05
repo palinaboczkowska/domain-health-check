@@ -8,6 +8,8 @@ export interface CheckJob {
   status: "running" | "done";
   /** How many checks there are in total, so the page can show what is still missing. */
   total: number;
+  /** Every check's id in a fixed order, so the page can give each one a stable place. */
+  checkOrder: string[];
   /** Results so far, in the order they finished. */
   checks: CheckResult[];
   startedAt: string;
@@ -15,8 +17,8 @@ export interface CheckJob {
 }
 
 export interface JobRunnerOptions {
-  /** Number of checks a job runs (the page draws that many cards). */
-  total: number;
+  /** The ids of the checks a job runs, in display order. */
+  checkOrder: string[];
   /** Finished jobs are forgotten after this long. */
   ttlMs?: number;
   /** More running jobs than this are refused, to protect DNS and the free CT services. */
@@ -62,7 +64,8 @@ export function createJobRunner(
         id: newId(),
         domain,
         status: "running",
-        total: options.total,
+        total: options.checkOrder.length,
+        checkOrder: options.checkOrder,
         checks: [],
         startedAt: new Date(now()).toISOString(),
         finishedAt: null,

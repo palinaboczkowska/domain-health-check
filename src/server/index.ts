@@ -17,7 +17,7 @@ const webhook = process.env.ALERT_WEBHOOK_URL;
 const checkers = createDomainCheckers();
 const service = createDomainHealthService(checkers, { timeoutMs });
 const store = createWatchStore(process.env.WATCH_DB_PATH ?? "data/watch.db");
-const jobs = createJobRunner(service, { total: checkers.length });
+const jobs = createJobRunner(service, { checkOrder: checkers.map((c) => c.checkId) });
 const runner = createWatchRunner(store, service, {
   notify: webhook ? createWebhookNotifier(webhook) : undefined,
   log: (message) => console.error(pc.red(message)),
