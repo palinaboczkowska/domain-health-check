@@ -58,3 +58,9 @@ test that reproduces it first.
 - **Cause:** in the first run the certificate logs did not answer for the look-alikes (quota used up), so "no answer" was stored the same way as "no fresh certificate". Same class of bug as #1: unknown treated as "no".
 - **Fix:** each run stores which look-alikes' certificates were actually read (`certificatesChecked`). A fresh certificate is an alert only if the previous run read that look-alike and found nothing fresh, or the look-alike is newly registered. Otherwise it is info.
 - **Tests:** unknown before gives info; checked before gives an alert; a newly registered look-alike with a certificate still alerts.
+
+### 6. "May be yours" because both use Cloudflare
+- **Symptom:** when look-alikes were first explained per domain, defenty.com was labelled "may be yours" for defentry.com, because both use Cloudflare for DNS. A manual check showed different Cloudflare name servers (`ali`/`doug` vs `cesar`/`hadlee`) and different mail (Google vs GoDaddy).
+- **Cause:** "same provider" was treated as evidence of the same owner. Cloudflare, Google and AWS are used by millions of companies. A second bug: AWS name servers span several TLDs (`awsdns-38.com`, `awsdns-26.net`), so the provider changed depending on which server DNS listed first.
+- **Fix:** only identical name servers count as "very likely yours" (Cloudflare gives each account its own pair). A shared big provider is mentioned, with "which many companies do". Providers are compared by name without TLD or shard number and shown readably (Cloudflare, Amazon Route 53, GoDaddy).
+- **Tests:** the defentry.com/defenty.com case, identical name servers in any order, shared mail provider, own mail server, AWS across TLDs.

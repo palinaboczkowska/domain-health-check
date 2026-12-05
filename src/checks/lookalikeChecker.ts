@@ -5,6 +5,7 @@ import { RECENT_DAYS } from "./ctInterpreter.js";
 import {
   generateLookalikes,
   interpretLookalikes,
+  type OriginProviders,
   type RegisteredLookalike,
 } from "./lookalikeInterpreter.js";
 import type { CheckResult, DomainChecker } from "./types.js";
@@ -49,7 +50,8 @@ export interface LookalikeCheckerOptions {
 /** The only answers that really mean "this name is not registered". */
 const NOT_REGISTERED = new Set(["ENOTFOUND", "ENODATA"]);
 
-type NsAnswer = "registered" | "free" | "uncertain";
+type NsAnswer =
+  { status: "registered"; ns: string[] } | { status: "free" } | { status: "uncertain" };
 
 async function nsStatus(
   resolver: LookalikeResolver,
@@ -59,15 +61,15 @@ async function nsStatus(
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const ns = await resolver.resolveNs(name);
-      return ns.length > 0 ? "registered" : "free";
+      return ns.length > 0 ? { status: "registered", ns } : { status: "free" };
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code ?? "";
-      if (NOT_REGISTERED.has(code)) return "free";
+      if (NOT_REGISTERED.has(code)) return { status: "free" };
       // Timeout, SERVFAIL, refused...: we do not know. Try once more.
       if (attempt === 0) await new Promise((r) => setTimeout(r, retryDelayMs));
     }
   }
-  return "uncertain";
+  return { status: "uncertain" };
 }
 
 /** DNS and certificate-log lookups only: nothing is ever sent to the look-alike domains themselves. */
@@ -84,10 +86,21 @@ export function createLookalikeChecker(
       const candidates = generateLookalikes(domain);
       const uncertain: string[] = [];
 
+      // The checked domain's own providers, to tell "probably yours" from "unknown".
+      const [originNs, originMx] = await Promise.all([
+        resolver.resolveNs(domain).catch(() => [] as string[]),
+        resolver.resolveMx(domain).catch(() => []),
+      ]);
+      const origin: OriginProviders = {
+        nameServers: originNs,
+        mailHost: acceptsMail(originMx) ? (originMx[0]?.exchange ?? null) : null,
+      };
+
       const found = await mapWithLimit(candidates, DNS_CONCURRENCY, async (candidate) => {
-        const status = await nsStatus(resolver, candidate, retryDelayMs);
-        if (status === "uncertain") uncertain.push(candidate);
-        if (status !== "registered") return null;
+        const answer = await nsStatus(resolver, candidate, retryDelayMs);
+        if (answer.status === "uncertain") uncertain.push(candidate);
+        if (answer.status !== "registered") return null;
+        const ns = answer.ns;
         const [a, mx] = await Promise.all([
           resolver.resolve4(candidate).catch(() => []),
           resolver.resolveMx(candidate).catch(() => []),
@@ -97,6 +110,8 @@ export function createLookalikeChecker(
           hasWebsite: a.length > 0,
           receivesMail: acceptsMail(mx),
           freshCertificate: null,
+          nameServers: ns,
+          mailHost: acceptsMail(mx) ? (mx[0]?.exchange ?? null) : null,
         };
         return result;
       });
@@ -133,6 +148,7 @@ export function createLookalikeChecker(
         checkedAt: new Date().toISOString(),
         ...interpretLookalikes({
           checked: candidates.length,
+          origin,
           registered,
           uncertain: uncertain.sort(),
         }),

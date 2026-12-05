@@ -79,17 +79,20 @@ function renderCheckCard(check) {
       ["DMARC", check.details.dmarcRecord],
       ["SPF", check.details.spfRecord],
     ],
-    lookalikes: [
-      ["Can receive email", check.details.canReceiveMail],
-      ["New certificate (30 days)", check.details.freshCertificates],
-      ["Registered", check.details.registered],
-    ],
+    lookalikes: check.details.explained
+      ? String(check.details.explained)
+          .split("\n")
+          .map((line) => ["", line])
+      : [
+          ["Can receive email", check.details.canReceiveMail],
+          ["Registered", check.details.registered],
+        ],
   }[check.checkId];
   for (const [label, value] of findings ?? []) {
     if (!value) continue;
     const line = document.createElement("p");
     line.className = "check-extra";
-    line.textContent = `${label}: ${value}`;
+    line.textContent = label ? `${label}: ${value}` : value;
     li.append(line);
   }
   return li;

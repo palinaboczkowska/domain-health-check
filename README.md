@@ -104,7 +104,7 @@ can list fewer subdomains than crt.sh; that is why the two are never compared
 with each other.
 
 See [`docs/testing-and-debugging.md`](./docs/testing-and-debugging.md) for how
-this is tested and the five real bugs live testing found.
+this is tested and the six real bugs live testing found.
 
 ## The honest limitation, front and center
 
