@@ -45,6 +45,12 @@ export interface LookalikeCheckerOptions {
   resolver?: LookalikeResolver;
   /** Pause before retrying a failed lookup. */
   retryDelayMs?: number;
+  /**
+   * Time budget for the optional certificate-log lookups. The free services
+   * can be slow or rate-limited; without a budget they once pushed the whole
+   * check past its timeout and the DNS results, done long before, were lost.
+   */
+  certificateBudgetMs?: number;
 }
 
 /** The only answers that really mean "this name is not registered". */
@@ -127,19 +133,40 @@ export function createLookalikeChecker(
           )
           .slice(0, CT_MAX_LOOKUPS);
         const cutoff = Date.now() - RECENT_DAYS * 24 * 60 * 60 * 1000;
-        await mapWithLimit(toLookUp, CT_CONCURRENCY, async (lookalike) => {
+        const budgetMs = options.certificateBudgetMs ?? 12_000;
+        const deadline = Date.now() + budgetMs;
+        // Answers are collected here and applied once, so a lookup that
+        // finishes after the budget can never change a result already returned.
+        const answers = new Map<string, boolean>();
+        const lookups = mapWithLimit(toLookUp, CT_CONCURRENCY, async (lookalike) => {
+          const remaining = deadline - Date.now();
+          if (remaining <= 500) return; // out of time: stays unknown
           try {
             const { entries } = await fetchCertificates(lookalike.domain, {
-              timeoutMs: 8_000,
+              timeoutMs: Math.min(8_000, remaining),
               ...options.ct,
             });
-            lookalike.freshCertificate = entries.some(
-              (e) => Date.parse(e.notBefore) >= cutoff,
+            answers.set(
+              lookalike.domain,
+              entries.some((e) => Date.parse(e.notBefore) >= cutoff),
             );
           } catch {
-            lookalike.freshCertificate = null; // logs down: unknown, never a false "no".
+            // Logs down or slow: unknown, never a false "no".
           }
         });
+        let budgetTimer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          lookups,
+          new Promise<void>((resolve) => {
+            budgetTimer = setTimeout(resolve, budgetMs);
+          }),
+        ]);
+        clearTimeout(budgetTimer);
+        for (const lookalike of registered) {
+          lookalike.freshCertificate = answers.has(lookalike.domain)
+            ? answers.get(lookalike.domain)!
+            : null;
+        }
       }
 
       return {

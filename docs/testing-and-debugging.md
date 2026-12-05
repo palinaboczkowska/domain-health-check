@@ -80,3 +80,9 @@ Tests: progress callback order, a broken callback not losing results, partial an
 - **Cause:** every poll cleared the grid and redrew all cards, in the order checks happened to finish.
 - **Fix:** each job carries `checkOrder`; the page creates one fixed slot per check and fills a slot only the first time its check is done. Nothing already on screen is redrawn.
 - **Verified in the browser:** a MutationObserver during a full svt.se check counted 0 finished cards removed, and a card marked early was still the same element at the end.
+
+### 8. Look-alike card "unknown" when the certificate logs were slow
+- **Symptom:** checking defentry.com in the browser, the Look-alike Domains card said "Could not complete this check", although the same check worked a minute later.
+- **Cause:** the optional certificate lookups for look-alikes went through the free certificate services. When those were slow or rate-limited, the lookups (with fallback and a polite retry) could take longer than the whole card's 45-second timeout, and the DNS results, finished long before, were thrown away with it.
+- **Fix:** the certificate lookups get their own 12-second budget. Whatever has not answered by then stays unknown (never a false "no"), and answers are collected and applied once, so a late answer cannot change a result already returned.
+- **Tests:** a certificate service that never answers still gives the DNS results in under 2 seconds; answers within the budget are used. Live: defentry.com three times in a row, 17–25 seconds, card shown every time.
