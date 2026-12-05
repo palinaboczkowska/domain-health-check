@@ -48,8 +48,8 @@ jobs:
             -d '{"domain":"github.com"}' | tee /tmp/com.json
           node -e "
             const r = JSON.parse(require('fs').readFileSync('/tmp/com.json', 'utf8'));
-            if (!Array.isArray(r.checks) || r.checks.length !== 5) {
-              throw new Error('Expected exactly 5 checks, got: ' + JSON.stringify(r.checks?.length));
+            if (!Array.isArray(r.checks) || r.checks.length !== 8) {
+              throw new Error('Expected exactly 8 checks, got: ' + JSON.stringify(r.checks?.length));
             }
             const registration = r.checks.find((c) => c.checkId === 'registration');
             if (registration.status === 'unavailable') {

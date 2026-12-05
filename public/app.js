@@ -27,7 +27,7 @@ function setLoading(isLoading) {
 
 function showSkeleton() {
   grid.innerHTML = "";
-  for (let i = 0; i < 5; i += 1) {
+  for (let i = 0; i < 8; i += 1) {
     const li = document.createElement("li");
     li.className = "loading-card";
     grid.appendChild(li);
@@ -62,6 +62,30 @@ function renderCheckCard(check) {
     extra.className = "check-extra";
     extra.textContent = `Registrar: ${check.details.registrar}`;
     li.append(extra);
+  }
+
+  // Security findings: show what is behind the summary, one line each.
+  const findings = {
+    securityHeaders: [
+      ["Missing", check.details.missing],
+      ["Risk", check.details.risks],
+      ["Exposed versions", check.details.versionLeaks],
+    ],
+    emailSpoofing: [
+      ["DMARC", check.details.dmarcRecord],
+      ["SPF", check.details.spfRecord],
+    ],
+    lookalikes: [
+      ["Can receive email", check.details.canReceiveMail],
+      ["Registered", check.details.registered],
+    ],
+  }[check.checkId];
+  for (const [label, value] of findings ?? []) {
+    if (!value) continue;
+    const line = document.createElement("p");
+    line.className = "check-extra";
+    line.textContent = `${label}: ${value}`;
+    li.append(line);
   }
   return li;
 }

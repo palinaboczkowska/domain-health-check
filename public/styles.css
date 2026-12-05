@@ -290,3 +290,7 @@ button[type="submit"]:disabled {
   font-size: 0.8rem;
   opacity: 0.65;
 }
+
+.check-extra {
+  overflow-wrap: anywhere;
+}

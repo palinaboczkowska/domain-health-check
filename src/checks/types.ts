@@ -26,5 +26,7 @@ export interface DomainHealthReport {
 export interface DomainChecker {
   readonly checkId: string;
   readonly checkName: string;
+  /** Overrides the service's default per-check timeout (e.g. checks that make many DNS lookups). */
+  readonly timeoutMs?: number;
   run(domain: string): Promise<CheckResult>;
 }

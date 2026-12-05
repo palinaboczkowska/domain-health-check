@@ -40,11 +40,12 @@ export function createDomainHealthService(
    * remapped here, to "unknown".
    */
   async function runOne(checker: DomainChecker, domain: string): Promise<CheckResult> {
+    const limit = checker.timeoutMs ?? timeoutMs;
     try {
       return await withTimeout(
         checker.run(domain),
-        timeoutMs,
-        `${checker.checkName} check timed out after ${timeoutMs}ms`,
+        limit,
+        `${checker.checkName} check timed out after ${limit}ms`,
       );
     } catch (error) {
       return {
@@ -80,7 +81,9 @@ export function createDomainHealthService(
           details: {},
           checkedAt: new Date().toISOString(),
           error:
-            result.reason instanceof Error ? result.reason.message : String(result.reason),
+            result.reason instanceof Error
+              ? result.reason.message
+              : String(result.reason),
         };
       });
 

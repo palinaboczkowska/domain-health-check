@@ -2,7 +2,8 @@
 
 Type in a domain, get an open-data sanity check before doing business with
 that company: domain registration/expiry, TLS certificate health, DNS
-presence, basic HTTP security posture, and a short summary of the website
+presence, basic HTTP security posture, browser security headers, email
+spoofing protection (SPF/DMARC), registered look-alike domains, and a short summary of the website
 itself (its own title, description and language). **No API keys, ever.**
 
 ## Why this exists
@@ -37,6 +38,23 @@ flowchart TD
 
 Full write-up: [`docs/architecture.md`](./docs/architecture.md) ·
 [`docs/graceful-degradation-design.md`](./docs/graceful-degradation-design.md)
+
+## Security checks (passive only)
+
+Three checks look at a domain the way an attacker would start: from the outside,
+using only what is already public. Nothing is probed, guessed or attacked.
+Active vulnerability scanning of someone else's site needs the owner's
+permission, so this tool deliberately stays passive.
+
+| Check                          | What it reads                                                                                                   | What it answers                                                                                                                                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Security Headers**           | The response headers of one normal page request                                                                 | Are Content-Security-Policy, clickjacking protection, `X-Content-Type-Options: nosniff` and Referrer-Policy set? Does `Server` or `X-Powered-By` announce exact software versions an attacker could look up? |
+| **Email Spoofing (SPF/DMARC)** | Public DNS TXT records                                                                                          | Can someone send email that looks like it comes from this domain? `p=none` is reported as monitoring only, and a domain without mail gets a softer warning.                                                  |
+| **Look-alike Domains**         | DNS lookups of ~40–80 generated variants (`0` for `o`, missing or doubled letters, swapped letters, other TLDs) | Which typo domains are registered, and which of them can receive email, the thing phishing and invoice fraud need.                                                                                           |
+
+A registered look-alike is not proof of an attack: companies often register
+their own typos, so the tool only warns and says "check who owns them",
+instead of raising a false alarm.
 
 ## The honest limitation, front and center
 

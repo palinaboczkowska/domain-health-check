@@ -86,7 +86,9 @@ describe("createDomainHealthService", () => {
   });
 
   it("times out a hanging checker instead of hanging the whole report", async () => {
-    const service = createDomainHealthService([makeHangingChecker("slow")], { timeoutMs: 20 });
+    const service = createDomainHealthService([makeHangingChecker("slow")], {
+      timeoutMs: 20,
+    });
     const report = await service.checkDomain("example.com");
 
     expect(report.checks[0]?.status).toBe("unknown");
@@ -99,5 +101,33 @@ describe("createDomainHealthService", () => {
 
     expect(report.checks[0]?.status).toBe("unavailable");
     expect(report.checks[0]?.error).toBeUndefined();
+  });
+});
+
+describe("per-checker timeout", () => {
+  it("lets a checker extend the default timeout", async () => {
+    const slow: DomainChecker = {
+      checkId: "slow",
+      checkName: "slow",
+      timeoutMs: 200,
+      run: () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () =>
+              resolve({
+                checkId: "slow",
+                checkName: "slow",
+                status: "ok",
+                summary: "done",
+                details: {},
+                checkedAt: new Date().toISOString(),
+              }),
+            50,
+          ),
+        ),
+    };
+    const service = createDomainHealthService([slow], { timeoutMs: 10 });
+    const report = await service.checkDomain("example.com");
+    expect(report.checks[0]!.status).toBe("ok");
   });
 });
