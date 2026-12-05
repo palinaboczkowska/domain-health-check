@@ -283,3 +283,52 @@ describe("compareReports: certificate logs from different sources (found in a li
     );
   });
 });
+
+describe("compareReports: certificate status of a look-alike was unknown before (found in a live test)", () => {
+  it("only informs when the previous run could not read the logs for that look-alike", () => {
+    const changes = compareReports(
+      report(
+        check("lookalikes", "warning", {
+          registered: "iana.io",
+          freshCertificates: null,
+          certificatesChecked: null,
+        }),
+      ),
+      report(
+        check("lookalikes", "warning", {
+          registered: "iana.io",
+          freshCertificates: "iana.io",
+          certificatesChecked: "iana.io",
+        }),
+      ),
+    );
+    expect(changes).toEqual([
+      {
+        checkId: "lookalikes",
+        level: "info",
+        message:
+          "Look-alike domain has a recent certificate (not known in the previous run): iana.io",
+      },
+    ]);
+  });
+
+  it("alerts when the previous run read the logs and found nothing fresh", () => {
+    const changes = compareReports(
+      report(
+        check("lookalikes", "warning", {
+          registered: "iana.io",
+          freshCertificates: null,
+          certificatesChecked: "iana.io",
+        }),
+      ),
+      report(
+        check("lookalikes", "warning", {
+          registered: "iana.io",
+          freshCertificates: "iana.io",
+          certificatesChecked: "iana.io",
+        }),
+      ),
+    );
+    expect(changes[0]!.level).toBe("alert");
+  });
+});

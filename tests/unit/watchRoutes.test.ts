@@ -93,3 +93,38 @@ describe("/api/watch", () => {
     expect((await post(`${base}/api/watch/run`, {})).status).toBe(409);
   });
 });
+
+describe("/api/watch list details", () => {
+  it("includes each check's name and summary so the page can say why a domain warns", async () => {
+    const base = await start();
+    await post(`${base}/api/watch`, { domain: "example.com" });
+    store.saveRun(
+      {
+        domain: "example.com",
+        checkedAt: "2026-12-05T00:00:00Z",
+        checks: [
+          {
+            checkId: "registration",
+            checkName: "Domain Registration",
+            status: "warning",
+            summary: "Expires in 20 day(s)",
+            details: {},
+            checkedAt: "",
+          },
+        ],
+      },
+      [],
+    );
+    const body = (await (await fetch(`${base}/api/watch`)).json()) as {
+      domains: { statuses: unknown[] }[];
+    };
+    expect(body.domains[0]!.statuses).toEqual([
+      {
+        checkId: "registration",
+        checkName: "Domain Registration",
+        status: "warning",
+        summary: "Expires in 20 day(s)",
+      },
+    ]);
+  });
+});

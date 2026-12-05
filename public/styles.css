@@ -387,3 +387,27 @@ button.secondary:disabled {
   color: var(--text-muted);
   text-align: center;
 }
+
+.watch-finding {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.watch-finding::before {
+  content: "●";
+  margin-right: 0.45rem;
+}
+
+.watch-finding--warning::before {
+  color: var(--warning-color);
+}
+
+.watch-finding--critical::before {
+  color: var(--critical-color);
+}
+
+.watch-change {
+  font-weight: 600;
+}

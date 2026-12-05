@@ -115,6 +115,13 @@ export function interpretLookalikes(
     registered: raw.registered.map((d) => d.domain).join(", ") || null,
     canReceiveMail: withMail.map((d) => d.domain).join(", ") || null,
     freshCertificates: withFreshCert.map((d) => d.domain).join(", ") || null,
+    // Look-alikes whose certificate logs were actually read this run (fresh or not).
+    // Only these can later be said to have "got a new certificate".
+    certificatesChecked:
+      raw.registered
+        .filter((d) => d.freshCertificate === true || d.freshCertificate === false)
+        .map((d) => d.domain)
+        .join(", ") || null,
     couldNotCheck: raw.uncertain?.join(", ") || null,
   };
   const uncertainNote =

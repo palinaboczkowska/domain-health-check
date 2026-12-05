@@ -249,6 +249,19 @@ function renderWatchItem(item) {
   history.className = "watch-history";
 
   li.append(header, meta);
+
+  // Say which checks are behind the overall status, worst first.
+  const order = { critical: 0, warning: 1 };
+  const flagged = item.statuses
+    .filter((s) => s.status === "critical" || s.status === "warning")
+    .sort((a, b) => order[a.status] - order[b.status]);
+  for (const s of flagged) {
+    const line = document.createElement("p");
+    line.className = `watch-finding watch-finding--${s.status}`;
+    line.textContent = `${s.checkName}: ${s.summary}`;
+    li.append(line);
+  }
+
   renderChanges(li, item.lastChanges);
   li.append(actions, history);
 

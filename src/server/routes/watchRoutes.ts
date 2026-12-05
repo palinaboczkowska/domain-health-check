@@ -31,8 +31,12 @@ export function createWatchRoutes({ store, runNow }: WatchRoutesDeps): Router {
         lastCheckedAt: last?.checkedAt ?? null,
         lastChanges: last?.changes ?? [],
         statuses:
-          last?.report.checks.map((c) => ({ checkId: c.checkId, status: c.status })) ??
-          [],
+          last?.report.checks.map((c) => ({
+            checkId: c.checkId,
+            checkName: c.checkName,
+            status: c.status,
+            summary: c.summary,
+          })) ?? [],
       };
     });
     res.json({ domains });

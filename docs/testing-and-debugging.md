@@ -52,3 +52,9 @@ test that reproduces it first.
 - **A test cleaning up twice:** webhook tests created no database, but the shared `afterEach` closed the previous test's database again ("database is not open"). The bug was in the test, not the code.
 - **A wrong assumption in a test:** "drops expired certificates" failed because Cert Spotter only returns unexpired ones. The test now uses a fixed later date.
 - **A domain without a website** showed `unknown` (an error) in Security Headers. Now `unavailable`, which is the truth.
+
+### 5. A look-alike's old certificate reported as "new"
+- **Symptom:** "Look-alike domain got a new certificate: iana.io" on the second run, but iana.io's certificate was already there before.
+- **Cause:** in the first run the certificate logs did not answer for the look-alikes (quota used up), so "no answer" was stored the same way as "no fresh certificate". Same class of bug as #1: unknown treated as "no".
+- **Fix:** each run stores which look-alikes' certificates were actually read (`certificatesChecked`). A fresh certificate is an alert only if the previous run read that look-alike and found nothing fresh, or the look-alike is newly registered. Otherwise it is info.
+- **Tests:** unknown before gives info; checked before gives an alert; a newly registered look-alike with a certificate still alerts.

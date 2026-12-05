@@ -72,11 +72,26 @@ const SPECIFIC_RULES: Record<string, Rule> = {
         }),
       ),
       ...added(before.details.freshCertificates, after.details.freshCertificates).map(
-        (domain) => ({
-          checkId: "lookalikes",
-          level: "alert" as const,
-          message: `Look-alike domain got a new certificate (site may be going live): ${domain}`,
-        }),
+        (domain) => {
+          // Only news if last run read this look-alike's certificates and found
+          // nothing fresh. Otherwise we simply did not know before (a live test
+          // alerted on iana.io this way when the logs had not answered).
+          const checkedBefore = splitList(before.details.certificatesChecked).includes(
+            domain,
+          );
+          // A look-alike that did not exist last run has a genuinely new certificate too.
+          const newlyRegistered =
+            !splitList(before.details.registered).includes(domain) &&
+            !unknownBefore.has(domain);
+          const knownBefore = checkedBefore || newlyRegistered;
+          return {
+            checkId: "lookalikes",
+            level: knownBefore ? ("alert" as const) : ("info" as const),
+            message: knownBefore
+              ? `Look-alike domain got a new certificate (site may be going live): ${domain}`
+              : `Look-alike domain has a recent certificate (not known in the previous run): ${domain}`,
+          };
+        },
       ),
     ];
   },
