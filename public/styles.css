@@ -73,13 +73,15 @@ h1 {
   font-size: 0.95rem;
 }
 
-#check-form {
+#check-form,
+#watch-form {
   display: flex;
   gap: 0.6rem;
   margin-bottom: 1rem;
 }
 
-#domain-input {
+#domain-input,
+#watch-input {
   flex: 1;
   min-width: 0;
   padding: 0.85rem 1.1rem;
@@ -95,11 +97,13 @@ h1 {
     box-shadow 0.15s ease;
 }
 
-#domain-input::placeholder {
+#domain-input::placeholder,
+#watch-input::placeholder {
   color: var(--text-muted);
 }
 
-#domain-input:focus {
+#domain-input:focus,
+#watch-input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 4px var(--accent-soft);
 }
@@ -152,14 +156,16 @@ button[type="submit"]:disabled {
   }
 }
 
-#status {
+#status,
+#watch-status {
   min-height: 1.4em;
   font-size: 0.9rem;
   color: var(--text-muted);
   margin-bottom: 1rem;
 }
 
-#status.error {
+#status.error,
+#watch-status.error {
   color: var(--critical-color);
 }
 
@@ -293,4 +299,82 @@ button[type="submit"]:disabled {
 
 .check-extra {
   overflow-wrap: anywhere;
+}
+
+/* ---- Watch list ---- */
+.watch {
+  margin-top: 3rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--card-border);
+}
+
+.watch h2 {
+  margin: 0 0 0.3rem;
+  font-size: 1.4rem;
+}
+
+.watch__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+button.secondary {
+  padding: 0.55rem 1rem;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--text);
+  background: transparent;
+  border: 1.5px solid var(--card-border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+button.secondary:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button.secondary:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.watch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.8rem;
+}
+
+.watch-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+.watch-change {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.watch-change--alert {
+  color: var(--warning-color);
+}
+
+.watch-change--info {
+  color: var(--text-muted);
+}
+
+.watch-history {
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.watch-run {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--card-border);
 }

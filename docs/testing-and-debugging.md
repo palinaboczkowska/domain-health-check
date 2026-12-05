@@ -1,0 +1,54 @@
+# Testing and debugging
+
+## How it is tested
+
+| Layer                           | What                                                                                                                                                                                                     | Why                                                                                          |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| **Pure interpreters**           | Every check is split into a part that fetches data and a pure function that interprets it. The interpreters are tested against saved **real** responses (RDAP, WHOIS, crt.sh, Cert Spotter, home pages). | Repeatable and offline. A test can't fail because a website changed today.                   |
+| **Fakes for the outside world** | A fake DNS resolver (timeouts, NXDOMAIN, flaky names), a fake network for the certificate logs (502, 429, HTML instead of JSON, timeouts), a fake domain-health service for watch runs, a fake webhook.  | The hard cases (services down, rate limits, slow DNS) can be produced on demand, every time. |
+| **Database**                    | The SQLite store runs in memory, plus one test with a real file that is closed and reopened.                                                                                                             | Proves history survives a restart.                                                           |
+| **HTTP API**                    | The real Express app on a random port, called with `fetch`.                                                                                                                                              | Status codes and validation as a client sees them (201/200/204/400/404/409).                 |
+| **Change detection**            | Table-style tests per rule, including "never alarm on unavailable/unknown".                                                                                                                              | False alarms are the main risk of a monitor.                                                 |
+| **Live check in CI**            | Daily GitHub Actions run against real domains.                                                                                                                                                           | Catches the world changing (an API moving, a TLD changing format).                           |
+| **Manual live tests**           | `npm run watch -- run` several times in a row against real domains, and the dashboard in a browser.                                                                                                      | Found all four bugs below. Unit tests alone found none of them.                              |
+
+Rules followed: dates in tests are fixed (`now` is passed in), so tests don't
+start failing as time passes; no test needs the network; each bug fixed got a
+test that reproduces it first.
+
+## Bugs found by live testing
+
+### 1. Long-registered look-alikes reported as "newly registered"
+
+- **Symptom:** second watch run for iana.org alerted "New look-alike domain registered: iaa.org, iaan.org".
+- **Investigation:** `dig` showed both had been registered for a long time. Stored run 1 lacked them. Asking DNS one at a time always worked.
+- **Cause:** 16 parallel lookups with one try caused DNS timeouts, and the code treated _every_ error as "not registered" (`.catch(() => [])`).
+- **Fix:** only `ENOTFOUND`/`ENODATA` mean "not registered"; other errors are retried once, then recorded as "could not check". The diff turns "could not check -> registered" into info, not an alert. Concurrency lowered to 8.
+- **Tests:** a fake resolver that times out (once, and always); diff tests with `couldNotCheck`.
+
+### 2. crt.sh answering 429 Too Many Requests
+
+- **Symptom:** certificate cards `unavailable` with "HTTP 429".
+- **Cause:** the certificate check and the look-alike check asked crt.sh at the same time, up to 7 requests per domain.
+- **Fix:** one shared queue (one request at a time, with a gap), a single polite retry after 429, fewer look-alike lookups.
+- **Tests:** `Throttle` runs tasks one at a time with a gap and survives failures; 429 is retried exactly once; 502 is not retried.
+
+### 3. crt.sh down for long stretches
+
+- **Symptom:** 502s and timeouts for every domain, even when asking politely.
+- **Fix:** Cert Spotter as the first source and crt.sh as fallback. The card still says `unavailable`, never a guess, when both fail, and records which source answered.
+- **Tests:** fallback order, error messages naming both failures.
+
+### 4. Alerts caused by switching source
+
+- **Symptom:** svt.se alerted "CA not seen before" and listed 22 "new" subdomains.
+- **Cause:** run 1 came from Cert Spotter (147 subdomains, first page only), run 2 from crt.sh (421), and they were compared as if they were the same. Also, only the 25 names shown on the card were compared, not the full list.
+- **Fix:** compare only when the same source answered both times; store and compare the full list; summarize many new names in one line.
+- **Tests:** source switch gives one info line; full list compared; 12 new names give one line.
+
+### Also found while building
+
+- **Vite and `node:sqlite`:** every test file using the store failed to load ("Failed to load url sqlite"). `node:sqlite` only exists with the `node:` prefix and Vite strips it. Loaded through Node's own `require` instead.
+- **A test cleaning up twice:** webhook tests created no database, but the shared `afterEach` closed the previous test's database again ("database is not open"). The bug was in the test, not the code.
+- **A wrong assumption in a test:** "drops expired certificates" failed because Cert Spotter only returns unexpired ones. The test now uses a fixed later date.
+- **A domain without a website** showed `unknown` (an error) in Security Headers. Now `unavailable`, which is the truth.

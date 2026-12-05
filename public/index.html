@@ -35,6 +35,31 @@
 
       <div id="status" role="status" aria-live="polite"></div>
       <ul id="check-grid" class="check-grid"></ul>
+
+      <section class="watch" aria-labelledby="watch-title">
+        <div class="watch__header">
+          <div>
+            <h2 id="watch-title">Watch list</h2>
+            <p class="subtitle">
+              Checked again on a schedule. You only hear about it when something changes.
+            </p>
+          </div>
+          <button type="button" id="watch-run" class="secondary">Run now</button>
+        </div>
+        <form id="watch-form">
+          <input
+            type="text"
+            id="watch-input"
+            placeholder="Add a domain to watch"
+            maxlength="253"
+            autocomplete="off"
+            required
+          />
+          <button type="submit">Watch</button>
+        </form>
+        <div id="watch-status" role="status" aria-live="polite"></div>
+        <ul id="watch-list" class="watch-list"></ul>
+      </section>
     </div>
 
     <script src="/app.js"></script>

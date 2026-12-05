@@ -1,0 +1,112 @@
+[
+  {
+    "issuer_ca_id": 432476,
+    "issuer_name": "C=US, O=Let's Encrypt, CN=YR1",
+    "common_name": "handbook.int.iana.org",
+    "name_value": "handbook.int.iana.org",
+    "id": 30038297080,
+    "not_before": "2026-09-30T23:29:20",
+    "not_after": "2026-12-29T23:29:19",
+    "serial_number": "06c44dcd2a4d87682a2faef83c24c5787602",
+    "result_count": 2
+  },
+  {
+    "issuer_ca_id": 286236,
+    "issuer_name": "C=US, O=Google Trust Services, CN=WE1",
+    "common_name": "data.iana.org",
+    "name_value": "data.iana.org",
+    "id": 29569422142,
+    "not_before": "2026-09-24T23:13:26",
+    "not_after": "2026-12-24T00:13:23",
+    "serial_number": "00920c08a646f7f71e0ebb23c58920f5eb",
+    "result_count": 2
+  },
+  {
+    "issuer_ca_id": 204411,
+    "issuer_name": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA OV R36",
+    "common_name": "*.iana.org",
+    "name_value": "*.iana.org\niana.org",
+    "id": 22915814056,
+    "not_before": "2025-12-06T00:00:00",
+    "not_after": "2027-01-05T23:59:59",
+    "serial_number": "1ce93c66f8f0ae83ece13e1627fc6fbf",
+    "result_count": 3
+  },
+  {
+    "issuer_ca_id": 204411,
+    "issuer_name": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA OV R36",
+    "common_name": "*.iana.org",
+    "name_value": "*.iana.org\niana.org",
+    "id": 22915812490,
+    "not_before": "2025-12-06T00:00:00",
+    "not_after": "2027-01-05T23:59:59",
+    "serial_number": "1ce93c66f8f0ae83ece13e1627fc6fbf",
+    "result_count": 3
+  },
+  {
+    "issuer_ca_id": 204411,
+    "issuer_name": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA OV R36",
+    "common_name": "rzm-ote-epp.iana.org",
+    "name_value": "rzm-iana-ote.iana.org\nrzm-ote-epp.iana.org",
+    "id": 22852155492,
+    "not_before": "2025-12-01T00:00:00",
+    "not_after": "2026-12-25T23:59:59",
+    "serial_number": "0087e4e45a924a659642f3f0930310ba75",
+    "result_count": 3
+  },
+  {
+    "issuer_ca_id": 204411,
+    "issuer_name": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA OV R36",
+    "common_name": "rzm-ote-epp.iana.org",
+    "name_value": "rzm-iana-ote.iana.org\nrzm-ote-epp.iana.org",
+    "id": 22852141828,
+    "not_before": "2025-12-01T00:00:00",
+    "not_after": "2026-12-25T23:59:59",
+    "serial_number": "0087e4e45a924a659642f3f0930310ba75",
+    "result_count": 3
+  },
+  {
+    "issuer_ca_id": 204411,
+    "issuer_name": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA OV R36",
+    "common_name": "rzm-ote-epp.iana.org",
+    "name_value": "rzm-iana-ote.iana.org\nrzm-ote-epp.iana.org",
+    "id": 22731871958,
+    "not_before": "2025-11-25T00:00:00",
+    "not_after": "2026-12-25T23:59:59",
+    "serial_number": "00cc40baf2770686dcf379f378dd8b5a34",
+    "result_count": 3
+  },
+  {
+    "issuer_ca_id": 204411,
+    "issuer_name": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA OV R36",
+    "common_name": "rzm-ote-epp.iana.org",
+    "name_value": "rzm-iana-ote.iana.org\nrzm-ote-epp.iana.org",
+    "id": 22731887798,
+    "not_before": "2025-11-25T00:00:00",
+    "not_after": "2026-12-25T23:59:59",
+    "serial_number": "00cc40baf2770686dcf379f378dd8b5a34",
+    "result_count": 3
+  },
+  {
+    "issuer_ca_id": 204411,
+    "issuer_name": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA OV R36",
+    "common_name": "*.int.iana.org",
+    "name_value": "*.int.iana.org\nint.iana.org",
+    "id": 22468214757,
+    "not_before": "2025-11-14T00:00:00",
+    "not_after": "2026-12-14T23:59:59",
+    "serial_number": "7ea36cb2f673b074475e46844da4e09d",
+    "result_count": 3
+  },
+  {
+    "issuer_ca_id": 204411,
+    "issuer_name": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA OV R36",
+    "common_name": "*.int.iana.org",
+    "name_value": "*.int.iana.org\nint.iana.org",
+    "id": 22468193733,
+    "not_before": "2025-11-14T00:00:00",
+    "not_after": "2026-12-14T23:59:59",
+    "serial_number": "7ea36cb2f673b074475e46844da4e09d",
+    "result_count": 3
+  }
+]

@@ -1,4 +1,6 @@
 import { Resolver } from "node:dns/promises";
+import { fetchCertificates, type CtClientOptions } from "../ct/ctClient.js";
+import { RECENT_DAYS } from "./ctInterpreter.js";
 import {
   generateLookalikes,
   interpretLookalikes,
@@ -6,10 +8,14 @@ import {
 } from "./lookalikeInterpreter.js";
 import type { CheckResult, DomainChecker } from "./types.js";
 
-const CONCURRENCY = 16;
+/** Lower than it could be: 16 at once caused DNS timeouts in live tests. */
+const DNS_CONCURRENCY = 8;
+/** The certificate-log services are free and rate-limited; ask gently and only about a few. */
+const CT_CONCURRENCY = 1;
+const CT_MAX_LOOKUPS = 3;
 
 /** Runs `worker` over `items` with at most `limit` in flight at once. */
-async function mapWithLimit<T, R>(
+export async function mapWithLimit<T, R>(
   items: T[],
   limit: number,
   worker: (item: T) => Promise<R>,
@@ -27,19 +33,60 @@ async function mapWithLimit<T, R>(
   return results;
 }
 
-/** DNS lookups only: nothing is ever sent to the look-alike domains themselves. */
-export function createLookalikeChecker(): DomainChecker {
+/** The three lookups the checker needs; injectable so tests can simulate DNS trouble. */
+export type LookalikeResolver = Pick<Resolver, "resolveNs" | "resolve4" | "resolveMx">;
+
+export interface LookalikeCheckerOptions {
+  /** Set false to skip the certificate-log lookups (e.g. offline tests). */
+  certificateLookups?: boolean;
+  ct?: CtClientOptions;
+  resolver?: LookalikeResolver;
+  /** Pause before retrying a failed lookup. */
+  retryDelayMs?: number;
+}
+
+/** The only answers that really mean "this name is not registered". */
+const NOT_REGISTERED = new Set(["ENOTFOUND", "ENODATA"]);
+
+type NsAnswer = "registered" | "free" | "uncertain";
+
+async function nsStatus(
+  resolver: LookalikeResolver,
+  name: string,
+  retryDelayMs: number,
+): Promise<NsAnswer> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const ns = await resolver.resolveNs(name);
+      return ns.length > 0 ? "registered" : "free";
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? "";
+      if (NOT_REGISTERED.has(code)) return "free";
+      // Timeout, SERVFAIL, refused...: we do not know. Try once more.
+      if (attempt === 0) await new Promise((r) => setTimeout(r, retryDelayMs));
+    }
+  }
+  return "uncertain";
+}
+
+/** DNS and certificate-log lookups only: nothing is ever sent to the look-alike domains themselves. */
+export function createLookalikeChecker(
+  options: LookalikeCheckerOptions = {},
+): DomainChecker {
   return {
     checkId: "lookalikes",
     checkName: "Look-alike Domains",
-    timeoutMs: 15_000,
+    timeoutMs: 45_000,
     async run(domain: string): Promise<CheckResult> {
-      const resolver = new Resolver({ timeout: 2_000, tries: 1 });
+      const resolver = options.resolver ?? new Resolver({ timeout: 2_500, tries: 2 });
+      const retryDelayMs = options.retryDelayMs ?? 300;
       const candidates = generateLookalikes(domain);
+      const uncertain: string[] = [];
 
-      const found = await mapWithLimit(candidates, CONCURRENCY, async (candidate) => {
-        const ns = await resolver.resolveNs(candidate).catch(() => []);
-        if (ns.length === 0) return null;
+      const found = await mapWithLimit(candidates, DNS_CONCURRENCY, async (candidate) => {
+        const status = await nsStatus(resolver, candidate, retryDelayMs);
+        if (status === "uncertain") uncertain.push(candidate);
+        if (status !== "registered") return null;
         const [a, mx] = await Promise.all([
           resolver.resolve4(candidate).catch(() => []),
           resolver.resolveMx(candidate).catch(() => []),
@@ -48,9 +95,36 @@ export function createLookalikeChecker(): DomainChecker {
           domain: candidate,
           hasWebsite: a.length > 0,
           receivesMail: mx.length > 0,
+          freshCertificate: null,
         };
         return result;
       });
+      const registered = found.filter((d): d is RegisteredLookalike => d !== null);
+
+      if (options.certificateLookups !== false) {
+        // The most suspicious first: those that can receive mail, then those with a website.
+        const toLookUp = [...registered]
+          .sort(
+            (x, y) =>
+              Number(y.receivesMail) - Number(x.receivesMail) ||
+              Number(y.hasWebsite) - Number(x.hasWebsite),
+          )
+          .slice(0, CT_MAX_LOOKUPS);
+        const cutoff = Date.now() - RECENT_DAYS * 24 * 60 * 60 * 1000;
+        await mapWithLimit(toLookUp, CT_CONCURRENCY, async (lookalike) => {
+          try {
+            const { entries } = await fetchCertificates(lookalike.domain, {
+              timeoutMs: 8_000,
+              ...options.ct,
+            });
+            lookalike.freshCertificate = entries.some(
+              (e) => Date.parse(e.notBefore) >= cutoff,
+            );
+          } catch {
+            lookalike.freshCertificate = null; // logs down: unknown, never a false "no".
+          }
+        });
+      }
 
       return {
         checkId: "lookalikes",
@@ -58,7 +132,8 @@ export function createLookalikeChecker(): DomainChecker {
         checkedAt: new Date().toISOString(),
         ...interpretLookalikes({
           checked: candidates.length,
-          registered: found.filter((d): d is RegisteredLookalike => d !== null),
+          registered,
+          uncertain: uncertain.sort(),
         }),
       };
     },

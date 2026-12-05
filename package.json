@@ -5,18 +5,19 @@
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "vitest run",
+    "test": "NODE_OPTIONS=--disable-warning=ExperimentalWarning vitest run",
     "test:watch": "vitest",
-    "cli": "tsx src/cli.ts",
-    "dev": "tsx watch src/server/index.ts",
-    "start": "node dist/server/index.js"
+    "cli": "NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx src/cli.ts",
+    "watch": "NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx src/watchCli.ts",
+    "dev": "NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx watch src/server/index.ts",
+    "start": "node --disable-warning=ExperimentalWarning dist/server/index.js"
   },
   "dependencies": {
     "dotenv": "^17.2.3",

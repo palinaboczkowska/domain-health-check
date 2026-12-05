@@ -56,6 +56,56 @@ A registered look-alike is not proof of an attack: companies often register
 their own typos, so the tool only warns and says "check who owns them",
 instead of raising a false alarm.
 
+## Watch mode: domain monitoring over time
+
+A one-off check is a snapshot. Watch mode checks a list of domains on a
+schedule, stores every run in SQLite (Node's built-in `node:sqlite`, no native
+dependency) and compares each run with the previous one. **You only hear about
+changes**, and only real ones:
+
+- a new look-alike domain is registered, can now receive email, or just got a certificate
+- DMARC is weakened (e.g. `reject` -> `none`)
+- a security header disappears, or the server starts exposing a software version
+- a certificate is issued by a CA never seen before for the domain
+- any check gets worse (e.g. certificate `ok` -> `warning` 30 days before expiry)
+
+Built not to cry wolf:
+
+- The first run is a **baseline**: no alerts.
+- `unavailable`/`unknown` mean "could not look", so they are never compared.
+- A look-alike whose DNS lookup timed out last time is "confirmed", not "new".
+- Certificate-log results are only compared when the **same source** answered.
+- Improvements and new subdomains are `info`; only `alert`s are sent to the webhook.
+
+```bash
+npm run watch -- add example.com
+npm run watch -- run          # exit code 2 when there are alerts (for cron/CI)
+npm run watch -- history example.com
+```
+
+Or in the dashboard's **Watch list**. Schedule it with cron
+(`0 7 * * * cd /path && npm run watch -- run`), or set `WATCH_INTERVAL_HOURS`
+while the server runs. Set `ALERT_WEBHOOK_URL` to post alerts to a Slack or
+Teams incoming webhook.
+
+### Certificate Transparency
+
+Every publicly trusted certificate is published in public CT logs. The
+**Certificate Logs** check lists a domain's public subdomains and which CAs
+issue its certificates, and the look-alike check flags look-alikes that got a
+certificate in the last 30 days (often just before a phishing site goes live).
+Sources, both free and keyless: **Cert Spotter** first (fast, ~10 anonymous
+queries), **crt.sh** as fallback (no strict quota, but often 502/429/timeouts).
+All requests go through one polite queue; when both fail the card says
+`unavailable`.
+
+Limitations: Cert Spotter's anonymous API returns the first page only, so it
+can list fewer subdomains than crt.sh; that is why the two are never compared
+with each other.
+
+See [`docs/testing-and-debugging.md`](./docs/testing-and-debugging.md) for how
+this is tested and the four real bugs live testing found.
+
 ## The honest limitation, front and center
 
 **Domain registration data isn't available for every TLD.** Sweden's own
@@ -83,7 +133,7 @@ Genuinely free, always:
 
 ```bash
 npm install
-npm test                 # 40 tests, fully offline, no network needed
+npm test                 # 139 tests, fully offline, no network needed
 npm run cli -- nike.com    # real, live checks printed to the terminal
 npm run cli -- <a .se domain>   # registration via the .se WHOIS fallback
 npm run cli -- <a .io domain>   # see the graceful "unavailable" case live

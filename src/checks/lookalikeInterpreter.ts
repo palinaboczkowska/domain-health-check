@@ -79,11 +79,23 @@ export interface RegisteredLookalike {
   domain: string;
   hasWebsite: boolean;
   receivesMail: boolean;
+  /**
+   * A certificate first valid in the last 30 days, from the public
+   * certificate logs: often the sign of a site about to go live.
+   * null = not looked up (crt.sh did not answer, or outside the lookup budget).
+   */
+  freshCertificate?: boolean | null;
 }
 
 export interface RawLookalikeInfo {
   checked: number;
   registered: RegisteredLookalike[];
+  /**
+   * Variants whose DNS lookup failed (timeout, server error) even after a
+   * retry. Unknown, NOT "not registered": treating them as free is what made
+   * the watch report long-registered domains as "newly registered".
+   */
+  uncertain?: string[];
 }
 
 /**
@@ -96,32 +108,43 @@ export function interpretLookalikes(
   raw: RawLookalikeInfo,
 ): Omit<CheckResult, "checkId" | "checkName" | "checkedAt"> {
   const withMail = raw.registered.filter((d) => d.receivesMail);
+  const withFreshCert = raw.registered.filter((d) => d.freshCertificate === true);
   const details = {
     variantsChecked: raw.checked,
     registeredCount: raw.registered.length,
     registered: raw.registered.map((d) => d.domain).join(", ") || null,
     canReceiveMail: withMail.map((d) => d.domain).join(", ") || null,
+    freshCertificates: withFreshCert.map((d) => d.domain).join(", ") || null,
+    couldNotCheck: raw.uncertain?.join(", ") || null,
   };
+  const uncertainNote =
+    raw.uncertain && raw.uncertain.length > 0
+      ? ` (${raw.uncertain.length} could not be checked)`
+      : "";
 
   if (raw.registered.length === 0) {
     return {
       status: "ok",
-      summary: `None of ${raw.checked} look-alike domains are registered`,
+      summary: `None of ${raw.checked} look-alike domains are registered${uncertainNote}`,
       details,
     };
   }
 
-  if (withMail.length === 0) {
+  if (withMail.length === 0 && withFreshCert.length === 0) {
     return {
       status: "ok",
-      summary: `${raw.registered.length} of ${raw.checked} look-alike domains are registered, none can receive email`,
+      summary: `${raw.registered.length} of ${raw.checked} look-alike domains are registered, none can receive email${uncertainNote}`,
       details,
     };
   }
 
+  const signals: string[] = [];
+  if (withMail.length > 0) signals.push(`${withMail.length} can receive email`);
+  if (withFreshCert.length > 0)
+    signals.push(`${withFreshCert.length} got a new certificate in the last 30 days`);
   return {
     status: "warning",
-    summary: `${raw.registered.length} look-alike domains are registered, ${withMail.length} can receive email. Check who owns them`,
+    summary: `${raw.registered.length} look-alike domains are registered, ${signals.join(" and ")}. Check who owns them${uncertainNote}`,
     details,
   };
 }

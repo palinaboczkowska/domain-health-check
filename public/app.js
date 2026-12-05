@@ -27,7 +27,7 @@ function setLoading(isLoading) {
 
 function showSkeleton() {
   grid.innerHTML = "";
-  for (let i = 0; i < 8; i += 1) {
+  for (let i = 0; i < 9; i += 1) {
     const li = document.createElement("li");
     li.className = "loading-card";
     grid.appendChild(li);
@@ -71,12 +71,17 @@ function renderCheckCard(check) {
       ["Risk", check.details.risks],
       ["Exposed versions", check.details.versionLeaks],
     ],
+    certTransparency: [
+      ["Subdomains", check.details.subdomains],
+      ["Issued by", check.details.issuers],
+    ],
     emailSpoofing: [
       ["DMARC", check.details.dmarcRecord],
       ["SPF", check.details.spfRecord],
     ],
     lookalikes: [
       ["Can receive email", check.details.canReceiveMail],
+      ["New certificate (30 days)", check.details.freshCertificates],
       ["Registered", check.details.registered],
     ],
   }[check.checkId];
@@ -150,3 +155,176 @@ form.addEventListener("submit", async (event) => {
     setLoading(false);
   }
 });
+
+// ---- Watch list ----------------------------------------------------------
+
+const watchForm = document.getElementById("watch-form");
+const watchInput = document.getElementById("watch-input");
+const watchList = document.getElementById("watch-list");
+const watchStatus = document.getElementById("watch-status");
+const watchRun = document.getElementById("watch-run");
+
+function setWatchStatus(text, variant) {
+  watchStatus.textContent = text;
+  watchStatus.className = variant ?? "";
+}
+
+function worstStatus(statuses) {
+  const order = ["critical", "warning", "ok"];
+  for (const s of order) if (statuses.some((x) => x.status === s)) return s;
+  return "unknown";
+}
+
+function renderChanges(container, changes) {
+  for (const change of changes) {
+    const p = document.createElement("p");
+    p.className = `watch-change watch-change--${change.level}`;
+    p.textContent = `${change.level === "alert" ? "Alert" : "Info"}: ${change.message}`;
+    container.append(p);
+  }
+}
+
+async function showHistory(domain, container) {
+  container.textContent = "Loading history...";
+  const response = await fetch(`/api/watch/${encodeURIComponent(domain)}/history`);
+  const data = await response.json();
+  container.textContent = "";
+  if (data.runs.length === 0) {
+    container.textContent = "Not checked yet. Press Run now.";
+    return;
+  }
+  for (const run of data.runs) {
+    const row = document.createElement("div");
+    row.className = "watch-run";
+    const when = document.createElement("p");
+    when.className = "check-extra";
+    const pill = worstStatus(run.statuses);
+    when.textContent = `${new Date(run.checkedAt).toLocaleString()} · worst status: ${pill}`;
+    row.append(when);
+    if (run.changes.length === 0) {
+      const none = document.createElement("p");
+      none.className = "check-extra";
+      none.textContent = "No changes";
+      row.append(none);
+    }
+    renderChanges(row, run.changes);
+    container.append(row);
+  }
+}
+
+function renderWatchItem(item) {
+  const li = document.createElement("li");
+  li.className = "check-card watch-item";
+
+  const header = document.createElement("div");
+  header.className = "check-card__header";
+  const name = document.createElement("span");
+  name.className = "check-name";
+  name.textContent = item.domain;
+  const pill = document.createElement("span");
+  const status = item.statuses.length ? worstStatus(item.statuses) : "unavailable";
+  pill.className = `status-pill status-${status}`;
+  pill.textContent = item.statuses.length ? status : "not run";
+  header.append(name, pill);
+
+  const meta = document.createElement("p");
+  meta.className = "check-extra";
+  meta.textContent = item.lastCheckedAt
+    ? `Last checked ${new Date(item.lastCheckedAt).toLocaleString()}`
+    : "Not checked yet";
+
+  const actions = document.createElement("div");
+  actions.className = "watch-actions";
+  const historyButton = document.createElement("button");
+  historyButton.type = "button";
+  historyButton.className = "secondary";
+  historyButton.textContent = "History";
+  const removeButton = document.createElement("button");
+  removeButton.type = "button";
+  removeButton.className = "secondary";
+  removeButton.textContent = "Stop watching";
+  actions.append(historyButton, removeButton);
+
+  const history = document.createElement("div");
+  history.className = "watch-history";
+
+  li.append(header, meta);
+  renderChanges(li, item.lastChanges);
+  li.append(actions, history);
+
+  historyButton.addEventListener("click", () => {
+    if (history.childElementCount > 0 || history.textContent) {
+      history.textContent = "";
+      return;
+    }
+    showHistory(item.domain, history).catch(() => {
+      history.textContent = "Could not load history.";
+    });
+  });
+  removeButton.addEventListener("click", async () => {
+    await fetch(`/api/watch/${encodeURIComponent(item.domain)}`, { method: "DELETE" });
+    await loadWatchList();
+  });
+  return li;
+}
+
+async function loadWatchList() {
+  const response = await fetch("/api/watch");
+  if (!response.ok) return;
+  const data = await response.json();
+  watchList.innerHTML = "";
+  if (data.domains.length === 0) {
+    setWatchStatus("No domains watched yet.");
+    return;
+  }
+  for (const item of data.domains) watchList.append(renderWatchItem(item));
+}
+
+watchForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const domain = watchInput.value.trim();
+  if (!domain) return;
+  const response = await fetch("/api/watch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ domain }),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    setWatchStatus(data.error ?? "Could not add domain.", "error");
+    return;
+  }
+  watchInput.value = "";
+  setWatchStatus(
+    data.added ? `Watching ${data.domain}` : `${data.domain} is already watched`,
+  );
+  await loadWatchList();
+});
+
+watchRun.addEventListener("click", async () => {
+  watchRun.disabled = true;
+  setWatchStatus("Checking all watched domains... this can take a minute.");
+  try {
+    const response = await fetch("/api/watch/run", { method: "POST" });
+    const data = await response.json();
+    if (!response.ok) {
+      setWatchStatus(data.error ?? "Run failed.", "error");
+      return;
+    }
+    const alerts = data.results
+      .flatMap((r) => r.changes)
+      .filter((c) => c.level === "alert");
+    const baselines = data.results.filter((r) => r.baseline).length;
+    setWatchStatus(
+      `Checked ${data.results.length} domain(s): ${alerts.length} alert(s)` +
+        (baselines ? `, ${baselines} first run(s) saved as baseline` : ""),
+    );
+    await loadWatchList();
+  } catch {
+    setWatchStatus("Network error. Please try again.", "error");
+  } finally {
+    watchRun.disabled = false;
+  }
+});
+
+loadWatchList().catch(() => {});

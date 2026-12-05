@@ -61,3 +61,38 @@ describe("interpretLookalikes", () => {
     expect(result.details.canReceiveMail).toBe("examp1e.com");
   });
 });
+
+describe("interpretLookalikes with certificate-log data", () => {
+  it("warns when a look-alike without mail just got a certificate", () => {
+    const result = interpretLookalikes({
+      checked: 40,
+      registered: [
+        {
+          domain: "examp1e.com",
+          hasWebsite: true,
+          receivesMail: false,
+          freshCertificate: true,
+        },
+      ],
+    });
+    expect(result.status).toBe("warning");
+    expect(result.summary).toContain("new certificate in the last 30 days");
+    expect(result.details.freshCertificates).toBe("examp1e.com");
+  });
+
+  it("does not treat an unknown certificate status (crt.sh down) as a finding", () => {
+    const result = interpretLookalikes({
+      checked: 40,
+      registered: [
+        {
+          domain: "examp1e.com",
+          hasWebsite: true,
+          receivesMail: false,
+          freshCertificate: null,
+        },
+      ],
+    });
+    expect(result.status).toBe("ok");
+    expect(result.details.freshCertificates).toBeNull();
+  });
+});

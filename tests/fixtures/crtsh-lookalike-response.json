@@ -1,0 +1,24 @@
+[
+  {
+    "issuer_ca_id": 432476,
+    "issuer_name": "C=US, O=Let's Encrypt, CN=YR1",
+    "common_name": "www.defenty.com",
+    "name_value": "www.defenty.com",
+    "id": 29423137696,
+    "not_before": "2026-09-07T10:29:57",
+    "not_after": "2026-12-06T10:29:56",
+    "serial_number": "06dc3c686de4d295299a3685ded48e29333b",
+    "result_count": 2
+  },
+  {
+    "issuer_ca_id": 432476,
+    "issuer_name": "C=US, O=Let's Encrypt, CN=YR1",
+    "common_name": "www.defenty.com",
+    "name_value": "www.defenty.com",
+    "id": 29423139332,
+    "not_before": "2026-09-07T10:29:57",
+    "not_after": "2026-12-06T10:29:56",
+    "serial_number": "06dc3c686de4d295299a3685ded48e29333b",
+    "result_count": 2
+  }
+]
