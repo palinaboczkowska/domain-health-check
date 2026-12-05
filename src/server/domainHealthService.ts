@@ -22,8 +22,13 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
   });
 }
 
+export interface CheckDomainOptions {
+  /** Called as soon as each check finishes, so callers can show results as they arrive. */
+  onResult?: (result: CheckResult) => void;
+}
+
 export interface DomainHealthService {
-  checkDomain(domain: string): Promise<DomainHealthReport>;
+  checkDomain(domain: string, options?: CheckDomainOptions): Promise<DomainHealthReport>;
 }
 
 export function createDomainHealthService(
@@ -61,9 +66,20 @@ export function createDomainHealthService(
   }
 
   return {
-    async checkDomain(domain: string): Promise<DomainHealthReport> {
+    async checkDomain(
+      domain: string,
+      options: CheckDomainOptions = {},
+    ): Promise<DomainHealthReport> {
       const settled = await Promise.allSettled(
-        checkers.map((checker) => runOne(checker, domain)),
+        checkers.map(async (checker) => {
+          const result = await runOne(checker, domain);
+          try {
+            options.onResult?.(result);
+          } catch {
+            // A broken progress callback must not lose the result.
+          }
+          return result;
+        }),
       );
 
       const checks: CheckResult[] = settled.map((result, index) => {

@@ -56,6 +56,18 @@ A registered look-alike is not proof of an attack: companies often register
 their own typos, so the tool only warns and says "check who owns them",
 instead of raising a false alarm.
 
+## Architecture in one paragraph
+
+A functional core with adapters around it. Each check is split into a
+checker that fetches data (DNS, TLS, HTTP, certificate logs) and a pure
+interpreter that decides what it means, tested against saved real responses.
+All checks implement one `DomainChecker` interface, so a new check is a new
+file plus one line in `checkRegistry.ts`. The service runs them in parallel
+with a timeout each and never throws: one failing check becomes `unknown`
+without affecting the others. Result details are typed (`src/checks/details.ts`)
+and shared with the watch diff. The web page starts checks as background jobs
+(`POST /api/jobs`) and fills in the cards as they finish.
+
 ## Watch mode: domain monitoring over time
 
 A one-off check is a snapshot. Watch mode checks a list of domains on a
@@ -133,7 +145,7 @@ Genuinely free, always:
 
 ```bash
 npm install
-npm test                 # 139 tests, fully offline, no network needed
+npm test                 # 175 tests, fully offline, no network needed
 npm run cli -- nike.com    # real, live checks printed to the terminal
 npm run cli -- <a .se domain>   # registration via the .se WHOIS fallback
 npm run cli -- <a .io domain>   # see the graceful "unavailable" case live

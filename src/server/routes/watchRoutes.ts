@@ -2,12 +2,11 @@ import { Router, type Request, type Response } from "express";
 import { ZodError } from "zod";
 import { parseDomain } from "../../validation/domainSchema.js";
 import type { WatchStore } from "../../watch/store.js";
-import type { DomainWatchResult } from "../../watch/watchService.js";
+import type { WatchRunner } from "../../watch/watchRunner.js";
 
 export interface WatchRoutesDeps {
   store: WatchStore;
-  /** Runs the whole watch list; the caller guards against overlapping runs. */
-  runNow: () => Promise<DomainWatchResult[] | null>;
+  runner: WatchRunner;
 }
 
 function domainOr400(input: unknown, res: Response): string | null {
@@ -20,7 +19,7 @@ function domainOr400(input: unknown, res: Response): string | null {
   }
 }
 
-export function createWatchRoutes({ store, runNow }: WatchRoutesDeps): Router {
+export function createWatchRoutes({ store, runner }: WatchRoutesDeps): Router {
   const router = Router();
 
   router.get("/", (_req, res) => {
@@ -69,13 +68,20 @@ export function createWatchRoutes({ store, runNow }: WatchRoutesDeps): Router {
     res.json({ domain, runs });
   });
 
-  router.post("/run", async (_req, res) => {
-    const results = await runNow();
-    if (results === null) {
-      res.status(409).json({ error: "A watch run is already in progress" });
+  // A watch run can take minutes, so it starts in the background and the
+  // page asks for its state. Declared before "/:domain" routes on purpose.
+  router.post("/run", (_req, res) => {
+    if (!runner.start()) {
+      res
+        .status(409)
+        .json({ ...runner.state(), error: "A watch run is already in progress" });
       return;
     }
-    res.json({ results });
+    res.status(202).json(runner.state());
+  });
+
+  router.get("/run", (_req, res) => {
+    res.json(runner.state());
   });
 
   return router;

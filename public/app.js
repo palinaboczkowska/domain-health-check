@@ -27,6 +27,7 @@ function setLoading(isLoading) {
 
 function showSkeleton() {
   grid.innerHTML = "";
+  // First draw, before the job says how many checks there are.
   for (let i = 0; i < 9; i += 1) {
     const li = document.createElement("li");
     li.className = "loading-card";
@@ -118,6 +119,31 @@ function renderWebsiteCard(check, registrar) {
   return li;
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Draws the cards that are done and a placeholder for each check still running. */
+function renderJob(job) {
+  grid.innerHTML = "";
+  const registrar = job.checks.find((c) => c.checkId === "registration")?.details
+    ?.registrar;
+  // Website first, then the rest in the order they finished.
+  const ordered = [...job.checks].sort(
+    (a, b) => Number(b.checkId === "website") - Number(a.checkId === "website"),
+  );
+  for (const check of ordered) {
+    grid.appendChild(
+      check.checkId === "website"
+        ? renderWebsiteCard(check, registrar)
+        : renderCheckCard(check),
+    );
+  }
+  for (let i = job.checks.length; i < job.total; i += 1) {
+    const li = document.createElement("li");
+    li.className = "loading-card";
+    grid.appendChild(li);
+  }
+}
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const domain = input.value.trim();
@@ -128,29 +154,31 @@ form.addEventListener("submit", async (event) => {
   showSkeleton();
 
   try {
-    const response = await fetch("/api/check", {
+    // Start the check in the background, then ask for progress: the slowest
+    // check can take 45 seconds, and the page fills in as checks finish.
+    const response = await fetch("/api/jobs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ domain }),
     });
-    const data = await response.json();
-
+    const started = await response.json();
     if (!response.ok) {
       grid.innerHTML = "";
-      setStatus(data.error ?? "Something went wrong.", "error");
+      setStatus(started.error ?? "Something went wrong.", "error");
       return;
     }
 
-    setStatus(`Checked ${data.domain}`);
-    grid.innerHTML = "";
-    const registrar = data.checks.find((c) => c.checkId === "registration")?.details
-      ?.registrar;
-    for (const check of data.checks) {
-      grid.appendChild(
-        check.checkId === "website"
-          ? renderWebsiteCard(check, registrar)
-          : renderCheckCard(check),
-      );
+    for (;;) {
+      await sleep(800);
+      const poll = await fetch(`/api/jobs/${started.id}`);
+      if (!poll.ok) throw new Error("job lost");
+      const job = await poll.json();
+      renderJob(job);
+      if (job.status === "done") {
+        setStatus(`Checked ${job.domain}`);
+        break;
+      }
+      setStatus(`Checking ${job.domain}... ${job.checks.length} of ${job.total} done`);
     }
   } catch {
     grid.innerHTML = "";
@@ -318,30 +346,52 @@ watchForm.addEventListener("submit", async (event) => {
   await loadWatchList();
 });
 
-watchRun.addEventListener("click", async () => {
+function describeRun(state) {
+  if (state.error) return `Run failed: ${state.error}`;
+  const results = state.results ?? [];
+  const alerts = results.flatMap((r) => r.changes).filter((c) => c.level === "alert");
+  const baselines = results.filter((r) => r.baseline).length;
+  return (
+    `Checked ${results.length} domain(s): ${alerts.length} alert(s)` +
+    (baselines ? `, ${baselines} first run(s) saved as baseline` : "")
+  );
+}
+
+/** A watch run takes minutes: start it in the background and follow it. */
+async function followWatchRun() {
   watchRun.disabled = true;
-  setWatchStatus("Checking all watched domains... this can take a minute.");
   try {
-    const response = await fetch("/api/watch/run", { method: "POST" });
-    const data = await response.json();
-    if (!response.ok) {
-      setWatchStatus(data.error ?? "Run failed.", "error");
-      return;
+    for (;;) {
+      const state = await (await fetch("/api/watch/run")).json();
+      if (!state.running) {
+        setWatchStatus(describeRun(state), state.error ? "error" : undefined);
+        await loadWatchList();
+        return;
+      }
+      const since = Math.round((Date.now() - Date.parse(state.startedAt)) / 1000);
+      setWatchStatus(`Checking all watched domains... ${since} s`);
+      await sleep(2000);
     }
-    const alerts = data.results
-      .flatMap((r) => r.changes)
-      .filter((c) => c.level === "alert");
-    const baselines = data.results.filter((r) => r.baseline).length;
-    setWatchStatus(
-      `Checked ${data.results.length} domain(s): ${alerts.length} alert(s)` +
-        (baselines ? `, ${baselines} first run(s) saved as baseline` : ""),
-    );
-    await loadWatchList();
   } catch {
     setWatchStatus("Network error. Please try again.", "error");
   } finally {
     watchRun.disabled = false;
   }
+}
+
+watchRun.addEventListener("click", async () => {
+  const response = await fetch("/api/watch/run", { method: "POST" });
+  if (!response.ok && response.status !== 409) {
+    setWatchStatus("Could not start the run.", "error");
+    return;
+  }
+  await followWatchRun();
 });
+
+// If a run is already going (scheduler, another tab), show it.
+fetch("/api/watch/run")
+  .then((r) => r.json())
+  .then((state) => (state.running ? followWatchRun() : undefined))
+  .catch(() => {});
 
 loadWatchList().catch(() => {});

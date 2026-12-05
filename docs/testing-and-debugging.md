@@ -67,3 +67,10 @@ test that reproduces it first.
 
 ## Design change: typed result details
 Lists used to be stored as comma-separated text in `details` and split again by the watch diff. That coupling caused bug #4's second half (only the 25 subdomains shown on the card were compared). Lists are now real arrays, and the four checks that are compared over time have their own detail types in `src/checks/details.ts`, used by both the interpreters and `src/watch/diff.ts`. Changing a field is a compile error in both places. Runs stored as text before the change are still read (`listOf`), and a run against a copy of the real watch database gave no false alarms between old and new runs.
+
+## Design change: background jobs
+A check used to run while the HTTP request waited, up to 45 seconds for the slowest check (look-alike domains). Now `POST /api/jobs` answers `202` in about 0.06 s with a job id, the service reports each check as soon as it finishes (`onResult`), and the page asks `GET /api/jobs/:id` about once a second and fills in the cards one by one. At most 5 jobs run at once (`429` otherwise, to protect DNS and the free certificate-log services); finished jobs are kept in memory for 10 minutes. `POST /api/check` still answers synchronously for the CLI and the CI live check.
+
+Watch runs work the same way: `POST /api/watch/run` starts a run in the background (`202`, or `409` if one is already running) and `GET /api/watch/run` reports progress and the last results. The interval scheduler and the button share one `WatchRunner`, so they can never overlap.
+
+Tests: progress callback order, a broken callback not losing results, partial and finished job states, the running-jobs limit, job expiry with a fake clock, the HTTP status codes (202/400/404/429), and the watch run's 202/409/finished states, all with checks that finish only when the test says so.

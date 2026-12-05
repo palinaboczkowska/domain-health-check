@@ -3,21 +3,37 @@ import type { Server } from "node:http";
 import { createApp } from "../../src/server/app.js";
 import { createDomainHealthService } from "../../src/server/domainHealthService.js";
 import { createWatchStore, type WatchStore } from "../../src/watch/store.js";
-import type { DomainWatchResult } from "../../src/watch/watchService.js";
+import { createWatchRunner, type WatchRunner } from "../../src/watch/watchRunner.js";
+import type { DomainHealthService } from "../../src/server/domainHealthService.js";
 
 let server: Server | undefined;
 let store: WatchStore;
+let runner: WatchRunner;
 
 afterEach(() => {
   server?.close();
   store.close();
 });
 
+/** A service whose checks finish only when the test says so. */
+function controllableService(): DomainHealthService & { release: () => void } {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  return {
+    release: () => release(),
+    async checkDomain(domain) {
+      await gate;
+      return { domain, checkedAt: new Date().toISOString(), checks: [] };
+    },
+  };
+}
+
 async function start(
-  runNow: () => Promise<DomainWatchResult[] | null> = async () => [],
+  service: DomainHealthService = createDomainHealthService([]),
 ): Promise<string> {
   store = createWatchStore(":memory:");
-  const app = createApp(createDomainHealthService([]), { store, runNow });
+  runner = createWatchRunner(store, service);
+  const app = createApp(service, { store, runner });
   return new Promise((resolve) => {
     server = app.listen(0, () => {
       const address = server!.address();
@@ -88,9 +104,28 @@ describe("/api/watch", () => {
     ]);
   });
 
-  it("answers 409 instead of starting a second overlapping run", async () => {
-    const base = await start(async () => null);
-    expect((await post(`${base}/api/watch/run`, {})).status).toBe(409);
+  it("starts a run in the background, refuses an overlapping one, and reports when it is done", async () => {
+    const service = controllableService();
+    const base = await start(service);
+    await post(`${base}/api/watch`, { domain: "example.com" });
+
+    const first = await post(`${base}/api/watch/run`, {});
+    expect(first.status).toBe(202);
+    expect(((await first.json()) as { running: boolean }).running).toBe(true);
+
+    const second = await post(`${base}/api/watch/run`, {});
+    expect(second.status).toBe(409);
+
+    service.release();
+    await runner.idle();
+    const state = (await (await fetch(`${base}/api/watch/run`)).json()) as {
+      running: boolean;
+      results: { domain: string; baseline: boolean }[];
+    };
+    expect(state.running).toBe(false);
+    expect(state.results).toEqual([
+      { domain: "example.com", baseline: true, changes: [] },
+    ]);
   });
 });
 
