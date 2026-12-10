@@ -90,12 +90,32 @@ function renderCheckCard(check) {
     ],
     lookalikes: Array.isArray(d.explained) ? d.explained.map((line) => ["", line]) : [],
   }[check.checkId];
+  const lines = [];
   for (const [label, value] of findings ?? []) {
     if (!value) continue;
     const line = document.createElement("p");
     line.className = "check-extra";
     line.textContent = label ? `${label}: ${value}` : value;
+    lines.push(line);
+  }
+  // Long lists: show the first few lines and fold the rest behind a button.
+  const visible = 3;
+  lines.forEach((line, i) => {
+    if (i >= visible) line.hidden = true;
     li.append(line);
+  });
+  if (lines.length > visible) {
+    const hiddenCount = lines.length - visible;
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "show-more";
+    toggle.textContent = `+ Show ${hiddenCount} more`;
+    toggle.addEventListener("click", () => {
+      const expand = lines[visible].hidden;
+      lines.slice(visible).forEach((line) => (line.hidden = !expand));
+      toggle.textContent = expand ? "Show less" : `+ Show ${hiddenCount} more`;
+    });
+    li.append(toggle);
   }
   return li;
 }
@@ -131,13 +151,12 @@ let slots = null;
 function prepareSlots(job) {
   grid.innerHTML = "";
   slots = new Map();
-  const order = [...job.checkOrder].sort(
-    (a, b) => Number(b === "website") - Number(a === "website"),
-  );
+  // Website first (full width), look-alikes last: its list can grow when expanded.
+  const rank = (id) => (id === "website" ? -1 : id === "lookalikes" ? 1 : 0);
+  const order = [...job.checkOrder].sort((a, b) => rank(a) - rank(b));
   for (const checkId of order) {
     const li = document.createElement("li");
-    li.className =
-      checkId === "website" ? "loading-card check-card--wide" : "loading-card";
+    li.className = checkId === "website" ? "loading-card check-card--wide" : "loading-card";
     grid.appendChild(li);
     slots.set(checkId, { li, filled: false });
   }
